@@ -6,7 +6,7 @@
   ],
   "expect": {
     "projectType": "game",
-    "primary": { "choice": "godot", "rule": 4 },
+    "primary": { "choice": "godot" },
     "toolchain": "godot",
     "documents": {
       "include": ["prd", "adr", "backlog", "development-workflow", "game-design-document", "asset-pipeline"],

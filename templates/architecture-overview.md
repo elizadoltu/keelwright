@@ -25,16 +25,27 @@ Rules for this document:
 
 ## Constraints
 
-- <e.g. must run on Vercel; budget; team size; legal / data residency>
+<!-- The hard constraints the stack was chosen under (spec 4.3): the client's requirements on
+technology (TR- IDs from the client brief), the team's required and avoided choices, NFRs that
+rule candidates out, budgets. -->
+
+- <e.g. TR-01: runs in the client's Azure tenant; team standard: sign-in with Microsoft Entra ID; NFR-004: data stays in the EU>
 
 ## Stack
 
-| Layer | Choice | Version | ADR |
-|---|---|---|---|
-| Frontend | <e.g. TanStack Start> | <x.y.z> | ADR-0002 |
-| Backend | <…> | <…> | ADR-0003 |
-| Database | <…> | <…> | ADR-0004 |
-| Hosting / CI | <…> | — | ADR-0005 |
+<!--
+One row per layer chosen (spec 4.3). Layer: the decision id, as in the state (`web-framework`,
+`hosting`, `styling`, …). The main decision and each hard-to-reverse layer (data store, hosting,
+auth, backend, CMS) point to their ADR; every other layer has no ADR and says here what was
+compared and why, citing requirement IDs or the team's preferences. Layers left out aren't listed.
+Checked by `doccheck stack:.`.
+-->
+
+| Layer | Choice | Version | Compared | Why | ADR |
+|---|---|---|---|---|---|
+| `web-framework` | <choice> | <x.y.z> | <alternatives> | see ADR | ADR-0002 |
+| `hosting` | <choice> | — | <alternatives> | see ADR | ADR-0003 |
+| `styling` | <choice> | <x.y.z> | <alternatives> | <reason, with the requirement IDs or the team preference> | — |
 
 Versions resolved on: YYYY-MM-DD
 

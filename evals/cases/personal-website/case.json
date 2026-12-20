@@ -7,8 +7,7 @@
   "expect": {
     "projectType": "web",
     "primary": {
-      "choice": "astro",
-      "rule": 1
+      "choice": "astro"
     },
     "documents": {
       "include": [

@@ -1,100 +1,64 @@
-# Web stack rules
+# Web stack: what to decide
 
 <!--
-Runtime copy of spec sections 4.1–4.3, 4.6 and 4.7, read by the `architecture` step (the stack is the tech lead's choice).
-Keep it in sync with keelwright-spec.md: a change to one is a change to both.
-These rules are researched content: the `research` step re-checks them when the web stack pack is refreshed.
+Runtime copy of spec 4.1, 4.3, 4.5 and 4.7 for web apps and sites, read by the `architecture` step
+(the stack is the tech lead's choice). Keep it in sync with keelwright-spec.md: a change to one is a
+change to both. There are no defaults and no ordered candidates: the candidates for each decision,
+when each fits and the traps that change a choice are in its decision pack (spec 4.8).
 -->
 
-## Defaults
+## The main decision: the web framework
 
-| Layer | Default | Alternatives (chosen by the rules below) |
-|---|---|---|
-| Frontend | TanStack Start (React) + TypeScript, rendering mode set per project | Astro, Next.js, React Router framework mode |
-| Styling | Tailwind CSS | — |
-| Backend | Node.js + TypeScript + Express | — |
-| Database | PostgreSQL / Supabase | — |
-| CI/CD & hosting | GitHub Actions + Vercel | — |
-| Unit tests | Vitest | — |
-| E2E tests | Playwright | — |
-| Git hooks | Husky (+ lint-staged, commitlint) | — |
-| Secret scanning | gitleaks | — |
+Decision pack: `web-framework`. The deciding question is not a framework name but: **must the first HTML response already contain the content?** Pages that must rank on Google or be cited by AI search need server-rendered or prerendered HTML — AI crawlers (GPTBot, ClaudeBot, PerplexityBot) fetch raw HTML and don't run JavaScript. Pages behind a login don't.
 
-**Docker** is for local development only (the Supabase CLI runs the local database in Docker). Express deploys to Vercel as functions, so no Dockerfile — unless right-sizing picks a host other than Vercel (that needs an ADR).
+Answer from the PRD before shortlisting:
 
-**Conventions** (selected and scaled per project):
-- **Clean Architecture** — dependency rule domain ← application ← infrastructure / UI; no framework imports in the domain layer.
-- **Atomic Design** — atoms / molecules / organisms / templates / pages.
-- **Humble Object** — UI, DB, HTTP and external services stay thin; logic lives in testable objects.
+1. **The routes:** mark every route a P1 or P2 story needs `static` (prerendered at build time), `server` (rendered on request) or `client` (rendered in the browser). The mix is a criterion: a framework that can't serve it is out.
+2. **How the public content changes:** per request, per deploy, or edited by people who aren't developers (then the `cms` decision matters).
+3. **What it must fit:** existing code, the client's requirements on technology (`TR-`), the team's skills and standards.
+4. **Where it can run:** the host the client or the company requires, and whether that host supports the framework's server rendering — decided with `hosting`, as a set.
 
-## Right-sizing
+## Layers
 
-The defaults are a starting point. For each layer, decide one of:
+| Layer | Decision | Needed when | ADR |
+|---|---|---|---|
+| Web framework | `web-framework` | always | ADR-0002 |
+| Runtime | `runtime` | always | — |
+| Package manager | `package-manager` | always (JavaScript) | — |
+| Monorepo tool | `monorepo` | several apps or packages in one repository | — |
+| Backend / API | `backend` | logic or data the framework's own server routes don't carry well: a public API, long jobs, a second client such as a mobile app | own ADR |
+| Data store | `database` | something is stored | own ADR |
+| Data access | `data-access` | something is stored | — |
+| Auth | `auth` | people sign in | own ADR |
+| Content | `cms` | people who aren't developers edit content; otherwise content is in the repository | own ADR |
+| Hosting | `hosting` | always | own ADR |
+| CI and updates | `ci`, `dependency-updates` | always | — |
+| Styling and UI | `styling`, `ui-components` | always for styling; a component library when the UI needs one | — |
+| Testing | `unit-testing`, `e2e-testing` | always (end-to-end tests for the acceptance criteria in a browser) | — |
+| Code quality | `lint-format`, `hook-manager` | always | — |
+| API contract | `api-contract` | the backend serves other clients | — |
+| Services | `email`, `payments`, `search`, `jobs`, `observability`, `file-storage` | a story needs one | — |
+| AI feature | `llm-provider`, `agent-framework`, `vector-store`, `ai-evals`, `llm-tracing` | a story uses a model (`reference/ai-stack.md` for that feature) | — |
 
-- **Keep** — the project needs it as is.
-- **Remove** — the project doesn't need it (e.g. a mostly static site needs no Express and no database; content can be Markdown/MDX in the repository).
-- **Swap** — the requirements call for something else (the frontend is chosen by the rules below).
-- **Add** — something the defaults don't cover (e.g. a form handler, search, auth provider, queue, realtime, i18n).
+A layer the project doesn't need is left out with the reason; leaving out one with its own ADR is an ADR too ("No database", "No custom backend"). The tech lead can mark any other layer hard to reverse (`"hard": true`), and it then gets an ADR. A layer with no shipped decision pack is researched the same way when a project needs it, with the layer's name as the pack id.
 
-Scale the conventions too: full Clean Architecture for a backend with real domain logic; for a small static site, Atomic Design and Humble Object are usually enough.
+## Rules that hold whatever is chosen
 
-**Every deviation from the defaults is an ADR** — one decision per ADR (see "ADRs for the stack" below).
+- **Policies** (spec 4.1): latest stable versions, resolved live and pinned; gitleaks on every commit and in CI; Conventional Commits checked on commit; CI runs `check`, the build, the end-to-end tests and gitleaks, with third-party actions pinned to a commit SHA; dependencies updated automatically; the task contract.
+- **A few dynamic features don't change the framework.** A mostly static site with a contact form or a newsletter sign-up handles them with the framework's server endpoints, serverless functions or a form service. A large, content-heavy public site with a logged-in app can be two apps; the split is an ADR.
+- **Public client-rendered routes** use real `<a href>` links with History API routing (no `#` routes), correct soft-404 handling and fingerprinted asset filenames.
+- **Docker** only when a chosen tool needs it (e.g. a database that runs locally in containers) or the chosen host runs containers; the hosting ADR says which.
 
-## Frontend selection rules
+## Conventions
 
-The deciding question: **must the first HTML response already contain the content?** Pages that need to rank on Google or be cited by AI search need server-rendered or prerendered HTML — AI crawlers (GPTBot, ClaudeBot, PerplexityBot) don't run JavaScript. Pages behind a login don't.
+Selected and scaled per project (spec 4.2):
 
-Check in order; **stop at the first match**:
+- **Clean Architecture** — dependency rule domain ← application ← infrastructure / UI; no framework imports in the domain layer. For a backend with real domain logic.
+- **Atomic Design** — atoms / molecules / organisms / templates / pages, fed by the design tokens.
+- **Humble Object** — UI, database, HTTP and external services stay thin; logic lives in testable objects.
 
-| # | If the project… | Choose |
-|---|---|---|
-| 1 | Is content-first and mostly static (blog, docs, landing page, portfolio) | **Astro** (React islands where interactivity is needed) |
-| 2 | Is public and dynamic **and** specifically needs Next.js (existing Next.js code or team, Next-only features or ecosystem) | **Next.js** — on Vercel, an adapter-supported host, or a Node server |
-| 3 | Has public pages **and** a logged-in app | **TanStack Start, one app**: SSR or prerendering for public routes, `ssr: false` on app routes. If the public part is large and content-heavy: two apps — Astro for the public site, TanStack Start in SPA mode for the app |
-| 4 | Is public, SEO / AI-search relevant and dynamic | **TanStack Start** with SSR (the default) |
-| 5 | Is entirely behind a login and calls an existing API | **TanStack Start in SPA mode** (client-only, static hosting) |
+A small static site usually needs Atomic Design and Humble Object only.
 
-"Mostly static" still allows a few dynamic features (a contact form, a newsletter sign-up): handle them with the framework's server endpoints / serverless functions or a form service, not by switching frameworks.
+## Documents
 
-Guard rules:
-- **TanStack Start, mixed SPA and prerendered routes:** keep SSR on as the default and switch it off per route. `defaultSsr: false` globally stops route-level prerendering.
-- **Next.js without a server:** `output: 'export'` disables middleware, Server Actions, ISR, redirects / rewrites / headers, cookies, request-dependent route handlers and default image optimisation. Use it only when none are needed; otherwise prefer Astro or React Router prerendering.
-- **Next.js hosting:** since the stable Adapter API (Next.js 16.2) it isn't tied to Vercel; multiple self-hosted instances still need cache sync and revalidation work.
-- **Public client-rendered routes:** real `<a href>` links with History API routing (no `#` routes), correct soft-404 handling, fingerprinted asset filenames.
-
-## Versions
-
-- **Resolved live** with `node "<plugin root>/scripts/versions.mjs" <specs…>` — never from memory or templates.
-- **Stable only.** Node.js: latest **LTS** (the script picks it).
-- **Resolve everything the scaffold will install directly:** the runtime, the framework and its integrations, styling, TypeScript, test tools, lint / format tools, git hook tools, and binaries such as gitleaks (`github:gitleaks/gitleaks`).
-- **Compatible as a set.** Check the script's peer report:
-  - `conflict` → hold the newer package back to the newest compatible version (`npm:<pkg>@<range>`), and record the held-back package and the reason in an ADR.
-  - `missing` → if the project installs that peer directly, add it to the set and re-run; if it comes in through another package (e.g. `vite` through Astro), note that and move on.
-  - `unknown` → check the range by hand.
-- **Recorded:** exact versions and the lookup date go in the architecture overview's Stack table and `STATE set stack`. The scaffold step pins them.
-
-## Stack packs
-
-The `research` step uses one pack per technology. Ids and packages (primary package first) for the web technologies:
-
-| Technology | Pack id | Packages |
-|---|---|---|
-| TanStack Start | `tanstack-start` | `@tanstack/react-start`, `@tanstack/react-router` |
-| Astro | `astro` | `astro`, `@astrojs/*` |
-| Next.js | `nextjs` | `next` |
-| Express | `express` | `express` |
-| Supabase / PostgreSQL | `supabase` | `@supabase/supabase-js`, `supabase` |
-| Tailwind CSS | `tailwind` | `tailwindcss`, `@tailwindcss/*` |
-| Vitest | `vitest` | `vitest`, `@vitest/*` |
-| Playwright | `playwright` | `@playwright/test` |
-| TypeScript, ESLint, Prettier | `typescript` | `typescript`, `typescript-eslint`, `eslint`, `prettier` |
-| Vercel | `vercel` | `vercel` |
-| Husky, lint-staged, commitlint, gitleaks | `git-hooks` | `husky`, `lint-staged`, `@commitlint/cli` |
-
-## ADRs for the stack
-
-- **ADR-0002 is always the frontend decision**, naming the rule that matched (even when it is the default).
-- Each other deviation from the defaults gets its own ADR: e.g. "No custom backend", "No database", "Use a form service for the contact form", a held-back version, a host other than Vercel.
-- A held-back version is named `NNNN-hold-<package>-at-<version>.md` and quotes the peer range that forced it; it needs no requirement IDs. Every other ADR cites the requirement IDs (`US-`, `FR-`, `NFR-`, `SC-`) that drive it.
-- Layers kept as default need no ADR.
-- ADRs written during `architecture` are `proposed`; they become `accepted` when the tech lead approves their part of gate 2.
+`architecture-overview` with the routes table, `c4`, `erd` when something is stored, `threat-model`; `visual-identity` and `screen-flow` from the `design` step.

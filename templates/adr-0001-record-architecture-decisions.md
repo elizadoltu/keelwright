@@ -18,8 +18,7 @@ Fill in the date and decision-makers only; the content is fixed.
 
 ## Context and problem statement
 
-Decisions about the stack, architecture and deviations from defaults are made at the start of the
-project and later. Without a record, the reasons are lost, decisions get re-argued, and AI agents
+Decisions about the stack and the architecture are made at the start of the project and later. Without a record, the reasons are lost, decisions get re-argued, and AI agents
 follow outdated assumptions.
 
 ## Decision outcome
@@ -28,8 +27,10 @@ We record architecture decisions as Markdown ADRs in `docs/decisions/`, followin
 ADR template (based on MADR).
 
 - File name: `NNNN-title-with-dashes.md`. Numbers are sequential and never reused.
-- Write an ADR for decisions that are hard to reverse or span components (framework, database,
-  auth, hosting) and for every deviation from the default stack or conventions. Skip trivial ones.
+- Write an ADR for decisions that are hard to reverse or span components: the main stack decision
+  (ADR-0002), the data store, hosting, auth, the backend, the CMS, a held-back version. The other
+  stack layers are rows in the architecture overview's Stack table, with what was compared and why.
+  Skip trivial ones.
 - Statuses: `proposed`, `accepted`, `rejected`, `deprecated`, `superseded by ADR-NNNN`.
 - **An accepted ADR is never edited.** To change a decision, write a new ADR that supersedes it and
   update the old one's status only.

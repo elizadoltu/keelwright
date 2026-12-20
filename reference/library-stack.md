@@ -1,49 +1,51 @@
-# Library / CLI / API stack rules
+# Library / CLI / API stack: what to decide
 
 <!--
-Runtime copy of spec 4.4–4.6 for libraries, command-line tools and standalone APIs, read by the
+Runtime copy of spec 4.3–4.6 for libraries, command-line tools and standalone APIs, read by the
 `architecture` step (the stack is the tech lead's choice). Keep it in sync with keelwright-spec.md.
+There are no defaults and no ordered candidates: the candidates, when each fits and the traps that
+change a choice are in the decision packs (spec 4.8).
 -->
 
 The users of a library are developers, and **their ecosystem decides the language**. A CLI's users decide how it is installed. An HTTP API's consumers decide its contract, not its implementation language.
 
-## Deciding questions
+## The main decision: the language and distribution
 
-1. Who uses it and from what: a language (TypeScript / JavaScript, Python, Rust, Dart), a terminal, HTTP?
-2. How is it installed: npm, PyPI, crates.io, pub.dev, a single binary, a container?
-3. Which runtimes and versions must it support (Node.js versions, browsers, Python versions)?
-4. How often will it change, and who depends on its stability?
+Decision pack: `library-language` for a library or a CLI; `backend` for a standalone HTTP API. Answer from the PRD before shortlisting:
 
-## Candidates
+1. **Who uses it and from what:** a language, a terminal, HTTP.
+2. **How it is installed:** a package registry, a single binary with no runtime on the user's machine, a container.
+3. **What it must support:** the runtimes and versions (Node.js versions, browsers, Python versions, operating systems).
+4. **Stability:** how often it will change, and who depends on it not breaking.
 
-Check in order; **stop at the first match**.
+## Layers
 
-| # | If it is… | Choose | Toolchain |
+| Layer | Decision | Needed when | ADR |
 |---|---|---|---|
-| 1 | A library for one language's users | **That language**: TypeScript → npm; Python → PyPI; Rust → crates.io; Dart → pub.dev | `node` / `python` / `rust` / `dart` |
-| 2 | A CLI that must start fast and install as one binary, with no runtime on the user's machine | **Rust** (clap) | `rust` |
-| 3 | A CLI for developers who have Node.js (run with `npx`) | **TypeScript** on Node.js | `node` |
-| 4 | A CLI around data work or Python libraries | **Python** (installed with `uv tool install` / `pipx`) | `python` |
-| 5 | A standalone HTTP API | **Node.js + TypeScript + Express** (the web backend default), or **Python + FastAPI** when the team or the domain is Python | `node` / `python` |
+| Language and distribution | `library-language` | a library or a CLI | ADR-0002 |
+| API framework | `backend` | a standalone HTTP API (then the main decision) | ADR-0002 |
+| API contract | `api-contract` | an HTTP API | — |
+| Data store | `database` | the API stores data | own ADR |
+| Auth | `auth` | the API's callers sign in | own ADR |
+| Hosting | `hosting` | an HTTP API | own ADR |
+| Runtime and packages | `runtime`, `package-manager`, `monorepo` | a JavaScript project (a monorepo tool for several packages) | — |
+| CI and updates | `ci`, `dependency-updates` | always | — |
+| Testing | `unit-testing` | always | — |
+| Code quality | `lint-format`, `hook-manager` | always | — |
+| Build and package checks | `library-build` (no shipped pack) | a library published to a registry | — |
+| CLI parsing | `cli-framework` (no shipped pack) | a CLI with subcommands the language's own parser doesn't cover well | — |
+| Release tool | `release-tool` (no shipped pack) | always: Conventional Commits drive the changelog and the version bump | — |
 
-## Defaults
+A layer the project doesn't need is left out with the reason. A layer with no shipped decision pack is researched the same way when a project needs it, with the id shown.
 
-| | TypeScript (npm) | Python (PyPI) | Rust (crates.io) |
-|---|---|---|---|
-| Build | tsdown (ESM, with `.d.ts`), `exports` map | `uv build` (uv's build backend) | `cargo build` |
-| Package checks | `publint`, `@arethetypeswrong/cli` | `uv build` + `twine check` | `cargo package` |
-| Tests | Vitest | pytest | `cargo test` |
-| Lint / format / types | ESLint + Prettier, `tsc` | Ruff, pyright | clippy, rustfmt |
-| CLI parsing | the built-in `node:util` `parseArgs`, or a library when subcommands need it | `argparse`, or Typer / Click when an ADR needs it | clap |
-| Publishing | npm trusted publishing from GitHub Actions (OIDC) | PyPI trusted publishing | crates.io (trusted publishing where available, else a token secret) |
+## Rules that hold whatever is chosen
 
-**Releases:** Semantic Versioning; Conventional Commits (already enforced) drive the changelog and the version bump — release-please by default (one release PR per release), changesets when the project is a monorepo of packages.
-
-**HTTP APIs:** OpenAPI document checked in (`docs/api/openapi.yaml`), generated from or checked against the code; versioning in the URL or header as the API surface says.
-
-## Right-sizing
-
-A library has no database, no visual identity, no deployment — unless it is an HTTP API. Keep dependencies few: each runtime dependency is a cost for every user.
+- **Semantic Versioning**; Conventional Commits (already enforced) drive the changelog and the version bump.
+- **A library declares what its users install as ranges** with the resolved version as the lower bound — exact pins would conflict with the users' own dependencies — and its development tools exactly; the lockfile is committed (spec 4.6).
+- **Few dependencies**: each runtime dependency is a cost for every user.
+- **Publishing** uses the registry's trusted publishing from CI where it exists, otherwise a token kept as a CI secret.
+- **An HTTP API's contract is checked in** (`docs/api/`) and checked against the code.
+- The policies of spec 4.1 (versions, secrets, commits, CI, dependency updates, the task contract).
 
 ## Conventions
 
@@ -54,23 +56,3 @@ A library has no database, no visual identity, no deployment — unless it is an
 ## Documents
 
 Always: `api-surface` (items with `API-` IDs and stability, CLI conventions or HTTP API, errors, versioning, deprecation, release process). `architecture-overview` and `c4` only for an HTTP API or a library with several components. `erd` only for an API that stores data.
-
-## Versions
-
-Runtime dependencies as **ranges with the resolved version as the lower bound**; development tools exact; the lockfile committed (see `reference/toolchains.md`). Resolve: `node` / `python` / `rust`, the build and test tools (`npm:tsdown`, `npm:publint`, `npm:@arethetypeswrong/cli`, `npm:vitest`; `pypi:ruff`, `pypi:pyright`, `pypi:pytest`, `pypi:poethepoet`; `crates:clap`), the release tool (`github:googleapis/release-please-action`), and the support range of the runtime (the oldest supported Node.js / Python version the library promises).
-
-## Stack packs
-
-| Technology | Pack id | Packages |
-|---|---|---|
-| npm library tooling | `npm-library` | `tsdown`, `publint`, `@arethetypeswrong/cli` |
-| Python packaging and tooling | `python-tooling` | `ruff`, `pyright`, `pytest`, `poethepoet` |
-| Rust | `rust` | `rust` |
-| clap | `clap` | `clap` |
-| release-please | `release-please` | `release-please` |
-| Shared | `typescript`, `vitest`, `express`, `fastapi`, `git-hooks`, `pre-commit` | as in the other stack files |
-
-## ADRs
-
-- **ADR-0002 is the language and distribution decision** (rule matched; for a library, the supported runtime versions).
-- One ADR each for: the release tool, a CLI framework if not the default, the HTTP framework for an API, a held-back version.

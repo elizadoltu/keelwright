@@ -9,9 +9,11 @@ decision-makers: <names>
 <!--
 Rules for this document:
 - One decision per ADR. Target length: one page.
-- Write one for decisions that are hard to reverse or span components
-  (framework, database, auth, hosting, deviations from the default stack).
-  Skip trivial ones (formatter, small libraries).
+- Write one for decisions that are hard to reverse or span components: the main stack
+  decision (ADR-0002), the data store, hosting, auth, the backend, the CMS, leaving one of
+  those out, a held-back version. Other stack layers are rows in the overview's Stack table.
+- A stack decision names every candidate compared and shows the comparison (the Comparison
+  section); for any other decision, delete that section.
 - File: docs/decisions/NNNN-title-with-dashes.md. Numbers are sequential and never reused.
 - Once accepted, never edit. To change a decision, write a new ADR that supersedes this one.
 -->
@@ -32,6 +34,20 @@ Rules for this document:
 1. <option A>
 2. <option B>
 3. <option C>
+
+## Comparison
+
+<!-- Stack decisions (spec 4.3): the criteria from the decision pack, each with its weight
+(high / medium / low) and the requirement IDs or team preferences that make it matter; each
+candidate's rating with its evidence (the pack's source or a maturity signal). Whether KeelWright
+scaffolds a candidate is stated, never weighed. Then the constraints that ruled candidates out,
+and the team preferences used. -->
+
+| Criterion | Weight | Why it matters | <option A> | <option B> |
+|---|---|---|---|---|
+| <criterion> | <high> | <FR-004> | <full: evidence [pack S1]> | <partial: evidence> |
+
+Ruled out: <candidate — the constraint, e.g. TR-01>. Team preferences used: <entries, as `team show` lists them, or none>.
 
 ## Decision outcome
 

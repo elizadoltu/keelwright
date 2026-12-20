@@ -86,6 +86,15 @@ export const PROJECT_TYPES = ['web', 'mobile', 'game', 'ai', 'library'];
 // are both `python`. `editor` covers engines and IDEs whose projects are created in the editor
 // (Unity, Unreal, native Xcode / Android Studio apps): the scaffold writes setup instructions.
 export const TOOLCHAINS = ['node', 'python', 'dart', 'rust', 'godot', 'editor'];
+// Every toolchain a chosen stack may need (spec 4.4): the ones above, the ones KeelWright adds in
+// Phase 4 (go, dotnet, jvm) and `other`, which gets a setup document instead of a scaffold (5.5).
+export const KNOWN_TOOLCHAINS = ['node', 'python', 'dart', 'rust', 'go', 'dotnet', 'jvm', 'godot', 'editor', 'other'];
+
+// Decisions that are hard to reverse (spec 4.3): changing them later means migrating data,
+// rewriting much of the code, or changing what users or other systems depend on. Each gets an
+// ADR, as does the main decision (ADR-0002) and any layer the tech lead marks `hard`; every other
+// layer is a row in the architecture overview's Stack table.
+export const HARD_TO_REVERSE = ['database', 'hosting', 'auth', 'backend', 'cms'];
 
 // Catalog keys (spec 6.0). Keys are the template names.
 export const ALWAYS_DOCUMENTS = ['prd', 'adr', 'backlog', 'development-workflow'];

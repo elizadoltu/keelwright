@@ -451,6 +451,30 @@ describe('markers and setters', () => {
     S.mergeStack(state, { toolchain: 'python' });
     assert.equal(state.stack.toolchain, 'python');
     assert.throws(() => S.mergeStack(state, { toolchain: 'maven' }), /unknown toolchain "maven"/);
+    S.mergeStack(state, { toolchain: 'other' });
+    assert.equal(state.stack.toolchain, 'other', 'a toolchain KeelWright does not scaffold yet is still recorded');
+  });
+
+  test('the stack records choices weighed per project, never a rule or a deviation from a default', () => {
+    const state = S.create({ version: '0.6.0', now: NOW });
+    S.mergeStack(state, {
+      primary: { choice: 'Astro', compared: ['Next.js', 'TanStack Start'], decisionPack: 'web-framework@2026-12-20', reason: 'FR-004: content in the first HTML' },
+      layers: { database: { choice: 'none', reason: 'nothing is stored (PRD non-goals)', adr: '0003' }, styling: { choice: 'Tailwind CSS', compared: ['CSS Modules'], reason: 'team: Tailwind (strong)' } },
+      preferences: { date: '2026-12-20', used: ['skills: React (strong)'] },
+    });
+    S.mergeStack(state, { layers: { hosting: { choice: 'Netlify', compared: ['Vercel'], adr: '0004', decisionPack: 'hosting@2026-12-01' } } });
+    assert.deepEqual(Object.keys(state.stack.layers), ['database', 'styling', 'hosting'], 'layers merge by id');
+    const refused = [
+      [{ primary: { choice: 'Astro', rule: 1 } }, /primary has no rule/],
+      [{ layers: { styling: { decision: 'keep', choice: 'Tailwind CSS' } } }, /no keep \/ remove \/ swap \/ add decision/],
+      [{ primary: { choice: 'Astro', compared: 'Next.js' } }, /primary\.compared must be a list/],
+      [{ primary: { choice: 'Astro', decisionPack: 'web-framework' } }, /decisionPack must be <pack id>@<researchedAt>/],
+      [{ layers: { Database: { choice: 'none' } } }, /layer "Database" must be a decision id/],
+      [{ layers: { database: { choice: 'none', adr: 'ADR-3' } } }, /layers\.database\.adr must be the ADR's number/],
+      [{ layers: { search: { choice: '' } } }, /layers\.search\.choice must be text/],
+      [{ preferences: { date: 'today', used: [] } }, /preferences must be/],
+    ];
+    for (const [patch, error] of refused) assert.throws(() => S.mergeStack(state, patch), error);
   });
 });
 

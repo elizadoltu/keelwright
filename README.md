@@ -90,7 +90,7 @@ Pipeline state is kept in `.keelwright/state.json` and run metrics in `.keelwrig
 | `scripts/state.mjs` | State CLI — the only way the pipeline reads or changes `state.json` |
 | `scripts/lib/` | Pipeline definition and state logic |
 | `templates/` | Document templates used by the steps |
-| `reference/` | Rules the steps read at runtime: stack rules per project type, toolchains, web scaffold, document catalog |
+| `reference/` | Rules the steps read at runtime: what to decide per project type (deciding questions, layers), toolchains, web scaffold, document catalog |
 | `scripts/versions.mjs` | Resolves the latest stable versions from the registries and checks peer compatibility |
 | `scripts/doctor.mjs` | The doctor's checks: health per area, with a history in `.keelwright/doctor.md` |
 | `scripts/lib/security.mjs` | The security audit's checks (dependencies, secrets, row-level security, hygiene, Semgrep), recorded in `.keelwright/security/` (not committed) |
