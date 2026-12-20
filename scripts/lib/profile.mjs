@@ -7,7 +7,7 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 
 export const ROLES = [
   { id: 'developer', tag: 'dev', title: 'Developer', shows: 'diffs, versions and files' },
@@ -69,6 +69,9 @@ export function save(patch, { dir = home(), now = new Date().toISOString() } = {
   for (const k of Object.keys(next.defaults)) if (next.defaults[k] === '' || next.defaults[k] == null) delete next.defaults[k];
   if (next.role != null && !roleById(next.role)) throw new Error(`unknown role "${next.role}" (roles: ${ROLES.map((r) => r.id).join(', ')})`);
   if (next.name != null && (typeof next.name !== 'string' || next.name.length > 80)) throw new Error('the name must be text of at most 80 characters');
+  // A shared team.json (spec 4.3), e.g. in a company repository; empty stops using it.
+  if (next.teamFile === '' || next.teamFile === null) delete next.teamFile;
+  else if (next.teamFile !== undefined && (typeof next.teamFile !== 'string' || !isAbsolute(next.teamFile) || !next.teamFile.endsWith('.json'))) throw new Error('the team file must be an absolute path to a .json file');
   const values = JSON.stringify({ name: next.name, defaults: next.defaults });
   if (EMAIL.test(values)) throw new Error('a profile never holds an email address (spec 5.7)');
   mkdirSync(dir, { recursive: true });
@@ -120,6 +123,7 @@ export function summary(dir = home(), { claudeDir } = {}) {
     tag: role?.tag ?? null,
     shows: role?.shows ?? null,
     defaults: p?.defaults ?? {},
+    teamFile: p?.teamFile ?? null,
     doctorOrder: DOCTOR_ORDER[role?.id] ?? DOCTOR_ORDER.developer,
     ...(role?.id === 'project-manager' ? { pmSkills: pmSkillsInstalled(claudeDir) } : {}),
     path: profilePath(dir),

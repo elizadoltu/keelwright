@@ -5,6 +5,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added — team preferences and the client's requirements on technology (spec 4.3, Phase 4)
+
+- **Team preferences** — `/keelwright:profile team` records what the team knows and what the company prefers, requires or avoids:
+  - **Skills:** each technology the team knows, `strong` or `some`.
+  - **Prefer, required and avoid:** per layer (`hosting`, `auth`, `database`, …), each with its reason.
+  - **Where they live:** `~/.keelwright/team.json`, or a shared file in a company repository (in `/keelwright:profile team`, choose **Use a shared team file**).
+  - **Checks:** an entry can't be both wanted and avoided, and a layer has one company standard. Email addresses and anything that looks like a key or password are refused.
+  - **Who changes them:** only a tech lead, a developer or someone without a role; everyone can see them.
+  - **Not used yet:** the architecture step weighs them once it chooses the stack without a default (Phase 4, in progress).
+- **The client's requirements on technology** — the client brief has a new section of `TR-` rows. Each row gives what the requirement concerns in plain words, the client's words and where they said it: their cloud, sign-in, code hosting, systems to connect to, data location. They're recorded, never chosen. The `brief` step asks about them, the PRD cites them by ID, and `doccheck` checks them. The brief's word limit is now 800.
+
 ## [0.5.0] — 2026-11-23
 
 ### Added — the account manager (spec 5.7)

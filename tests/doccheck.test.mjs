@@ -169,3 +169,29 @@ describe('retroactive ADR', () => {
     assert.ok(checkDocument(template, { type: 'adr-retro', exists }).issues.length > 0);
   });
 });
+
+describe('client brief: requirements on technology', () => {
+  const brief = (section) => `---\nstatus: draft\ndate: 2026-12-20\nowner: Ana\nclient: Acme\n---\n\n# Client brief: Booking\n\n## Agreed scope and exclusions\n\n| Type | Item |\n|---|---|\n| In | Booking |\n\n${section}\n## Working with the client\n\n- Updates: weekly email\n`;
+  const issues = (section) => checkDocument(brief(section), { type: 'client-brief' }).issues.map((i) => i.issue);
+  const table = (...rows) => `## Requirements on technology\n\n| ID | Concerns | In the client's words | Stated in |\n|---|---|---|---|\n${rows.join('\n')}\n`;
+
+  test('TR- rows with the concern, the client\'s words and where they said it', () => {
+    assert.deepEqual(issues(table('| TR-01 | Where it runs | "Everything runs in our Azure tenant." | Statement of work, section 4 |', '| TR-02 | Sign-in | "Staff sign in with their Microsoft accounts." | Kickoff call, 2026-12-01 |')), []);
+  });
+
+  test('"None stated" or a question for the client also answer it', () => {
+    assert.deepEqual(issues('## Requirements on technology\n\nNone stated by the client.\n'), []);
+    assert.deepEqual(issues('## Requirements on technology\n\n- [NEEDS CLARIFICATION (am): Does the system have to run in your own cloud account?]\n'), []);
+  });
+
+  test('a missing section, an empty row, a bad or repeated ID', () => {
+    assert.match(issues('')[0], /no "## Requirements on technology" section/);
+    assert.ok(issues('## Requirements on technology\n\n<!-- only the template comment -->\n').some((i) => /no "## Requirements on technology" section/.test(i)));
+    assert.deepEqual(issues(table('| TR-01 | Where it runs | — | |', '| TR-1 | Sign-in | "Microsoft accounts" | Email |', '| TR-1 | Sign-in | "Microsoft accounts" | Email |')), [
+      "TR-01: missing the client's words and where it was stated",
+      'TR-1: IDs are TR-01, TR-02, …',
+      'TR-1: IDs are TR-01, TR-02, …',
+      'TR-1 is used twice',
+    ]);
+  });
+});

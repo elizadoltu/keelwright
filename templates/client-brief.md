@@ -14,7 +14,7 @@ Rules for this document (spec 5.7, the account manager's):
 - Only what the input, the interview or the account manager said. Unknown → `—`, or a question
   for the client: `[NEEDS CLARIFICATION (am): …]`.
 - Commercial values (budget, rates, contract type) only as the account manager gives them; never estimated.
-- Target length: 1 page, at most 700 words.
+- Target length: 1 page, at most 800 words.
 -->
 
 ## The client and their goal
@@ -44,6 +44,23 @@ Rules for this document (spec 5.7, the account manager's):
 | In | <e.g. booking for members> |
 | Out | <e.g. online payments> |
 | Assumption | <e.g. the client provides the member list as CSV> |
+
+## Requirements on technology
+
+<!--
+What the client requires about where or how the product runs, as they stated it: where it must
+run (their cloud or tenant), how people sign in (their identity provider), where the code lives,
+systems it must connect to, where data must stay, standards to comply with. Recorded, never
+chosen or suggested: each row is a hard constraint for the tech lead's choices (spec 4.3).
+- Concerns, in plain words: Where it runs · Sign-in · Code hosting · Connects to · Data location · Compliance · Other.
+- Only what the client said. "They use Microsoft 365" is not "sign-in with their Microsoft
+  accounts" — ask them: [NEEDS CLARIFICATION (am): …].
+- Nothing stated: replace the table with "None stated by the client."
+-->
+
+| ID | Concerns | In the client's words | Stated in |
+|---|---|---|---|
+| TR-01 | <e.g. Where it runs> | <e.g. "Everything runs in our Azure tenant."> | <e.g. statement of work, section 4> |
 
 ## Working with the client
 

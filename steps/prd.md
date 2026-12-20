@@ -6,7 +6,7 @@ Write the PRD — what the product does and why — and propose the document set
 **Produces:** `docs/prd.md`, `docs/decisions/0001-record-architecture-decisions.md`; the document set in the state.
 **Gate:** Gate 1 — the user confirms the PRD and the document set.
 
-The input and the interview are the source of truth. If the user edited `.keelwright/interview.md`, their version wins. **For a client project, the client brief is the agreement**: its exclusions are non-goals, its deadline shapes the release plan, its sign-off people are stakeholders. The PRD doesn't repeat the commercial frame, and never contradicts the brief — a requirement that goes beyond the agreed scope is an open question for the client, `[NEEDS CLARIFICATION (am): …]`.
+The input and the interview are the source of truth. If the user edited `.keelwright/interview.md`, their version wins. **For a client project, the client brief is the agreement**: its exclusions are non-goals, its deadline shapes the release plan, its sign-off people are stakeholders, and its requirements on technology (`TR-` rows) are cited by ID in Technical constraints, never restated or turned into a stack. The PRD doesn't repeat the commercial frame, and never contradicts the brief — a requirement that goes beyond the agreed scope is an open question for the client, `[NEEDS CLARIFICATION (am): …]`.
 
 ## 1. Requirements first
 

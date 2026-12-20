@@ -357,7 +357,7 @@ describe('the account manager: client brief, questions, scope (spec 5.7)', () =>
     const plugin = fileURLToPath(new URL('..', import.meta.url));
     const r = spawnSync('node', [join(plugin, 'scripts/doccheck.mjs'), `client-brief:${join(plugin, 'templates/client-brief.md')}`], { encoding: 'utf8' });
     assert.equal(r.status, 1, 'the bare template fails');
-    assert.match(r.stdout, /\/ 700\)/, 'with the client brief’s word limit');
+    assert.match(r.stdout, /\/ 800\)/, 'with the client brief’s word limit');
   });
 });
 
