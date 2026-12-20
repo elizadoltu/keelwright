@@ -76,6 +76,7 @@ As a <user>, I want <capability> so that <benefit>.
 <!-- Constraints only, from the requirements or the user — no framework, service or version. The tech lead chooses the stack in the architecture step. -->
 
 - Platforms: <web / iOS / Android / desktop>
+- Client's requirements on technology: <TR- IDs from the client brief, e.g. TR-01, TR-02 — a client project only; otherwise remove this line>
 - Stack: chosen by the tech lead — see ADR-0002 and the architecture overview
 
 ## Assumptions and risks

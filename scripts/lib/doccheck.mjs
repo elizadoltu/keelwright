@@ -4,7 +4,7 @@
 
 const LIMITS = {
   prd: 1800,
-  'client-brief': 700,
+  'client-brief': 800,
   adr: 700,
   overview: 1300,
   features: 1200,
@@ -95,6 +95,28 @@ function prdChecks(text) {
 const idRows = (text, prefix) => text.split('\n').filter((l) => new RegExp(`^\\|\\s*${prefix}-\\d+\\b`).test(l));
 const hasSection = (text, name) => (sections(stripCode(text))[name] ?? []).some((l) => l.trim() && !/^<!--/.test(l.trim()));
 const need = (cond, issue) => (cond ? [] : [{ issue }]);
+
+// The client brief (spec 5.7): the client's requirements on technology are recorded as TR- rows,
+// each with what it concerns, the client's words and where they said it — or "None stated".
+function clientBriefChecks(text) {
+  const body = stripCode(text);
+  const section = (sections(body)['requirements on technology'] ?? []).join('\n').replace(/<!--[\s\S]*?-->/g, '');
+  if (!section.trim()) return [{ issue: 'no "## Requirements on technology" section: TR- rows, "None stated by the client." or a question for the client' }];
+  const issues = [];
+  const rows = idRows(section, 'TR');
+  if (!rows.length && !/none stated|NEEDS CLARIFICATION/i.test(section)) issues.push({ issue: 'Requirements on technology: no TR- rows, "None stated by the client." or a question for the client' });
+  const seen = new Set();
+  for (const row of rows) {
+    const cells = row.split('|').slice(1, -1).map((c) => c.trim());
+    const id = cells[0];
+    if (!/^TR-\d{2}$/.test(id)) issues.push({ issue: `${id}: IDs are TR-01, TR-02, …` });
+    if (seen.has(id)) issues.push({ issue: `${id} is used twice` });
+    seen.add(id);
+    const empty = ['what it concerns', "the client's words", 'where it was stated'].filter((_, i) => !cells[i + 1] || /^[—-]$/.test(cells[i + 1]));
+    if (empty.length) issues.push({ issue: `${id}: missing ${empty.join(' and ')}` });
+  }
+  return issues;
+}
 
 function screenFlowChecks(text) {
   return [
@@ -219,6 +241,7 @@ const TYPE_CHECKS = {
   analysis: analysisChecks,
   'adr-retro': adrRetroChecks,
   prd: prdChecks,
+  'client-brief': clientBriefChecks,
   'screen-flow': screenFlowChecks,
   gdd: gddChecks,
   'ai-system-design': aiSystemDesignChecks,
