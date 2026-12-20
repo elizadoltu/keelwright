@@ -4,9 +4,9 @@
 |---|---|
 | **Name** | KeelWright (package / plugin id: `keelwright`) |
 | **Type** | Claude Code plugin (later: visual app) |
-| **Status** | Phases 1–3 built (version 0.5.0) / Phase 4 (visual app) not started |
-| **Commands** | `/start` (routing), `/kickoff` (greenfield), `/adopt` (brownfield, with audit mode), `/doctor` (health and security), `/profile` — invoked as `/keelwright:<command>`, since plugin commands are namespaced |
-| **Last updated** | 2026-11-23 |
+| **Status** | Phases 1–3 built (version 0.5.0) / Phase 4 (choosing instead of defaulting, desktop apps, role skills) designed / Phase 5 (visual app) not started |
+| **Commands** | `/start` (routing), `/kickoff` (greenfield), `/adopt` (brownfield, with audit mode), `/doctor` (health and security), `/profile`, and the role skills (5.8) — invoked as `/keelwright:<command>`, since plugin commands are namespaced |
+| **Last updated** | 2026-12-20 |
 
 > **Context for a new session:** this document is the full specification for a Claude Code plugin that bootstraps projects. The document templates it references live in `templates/` next to this file. Start from section 9 (Roadmap) to begin implementation; sections 5.1.2 (steps and state), 5.3 (generator) and 5.5 (scaffold) define how the pipeline runs.
 
@@ -33,7 +33,7 @@ One entry point works out which of these a folder needs (5.0), and each person s
 
 ### Non-goals (for now)
 
-- A visual / web interface (Phase 4, section 9).
+- A visual / web interface (Phase 5, section 9).
 
 ## 3. Strategy: plugin first, app later
 
@@ -46,67 +46,118 @@ Build as a **Claude Code plugin** first, then wrap it in a **visual app**.
 
 **Naming constraint:** do not use `/init` — Claude Code already ships a built-in `/init` that generates CLAUDE.md.
 
-## 4. Default stack and conventions
+## 4. Stack and conventions: chosen per project
 
-### 4.1 Stack
+KeelWright has **no default stack**. Every layer a project needs is chosen for that project from researched candidates — the decision packs (4.8) — against its requirements, its constraints and what its team knows (4.3). What stays fixed is a short list of engineering policies that apply whatever the stack (4.1).
 
-| Layer | Default | Alternative |
-|---|---|---|
-| Frontend | **TanStack Start** (React) + TypeScript + Vitest, rendering mode set per project (4.7) | Astro, Next.js, React Router framework mode, when the selection rules in 4.7 call for them |
-| Styling | Tailwind CSS | — |
-| Backend | Node.js + TypeScript + Express | — |
-| Database | PostgreSQL / Supabase | — |
-| CI/CD & hosting | GitHub Actions + Vercel + Docker | — |
-| Git hooks | Husky | — |
-| Secret scanning | gitleaks | — |
-| E2E testing | Playwright | — |
+Decided 2026-12-20, replacing the defaults of Phases 1–3 (TanStack Start, Express, Supabase, Tailwind, Vercel, Vitest, Playwright and Husky for web; Expo, Godot and Python as the last rule of their type): with a default, a project needed a reason only to leave it, so a layer stayed on the default unless something forced a change. Without one, every choice is argued from the project.
 
-**Docker's role.** Docker is used for local development: the Supabase CLI runs the local database in Docker. Express is deployed to Vercel as functions by default, so no Dockerfile is generated. A Dockerfile is added only when right-sizing (4.3) picks a host other than Vercel, and that choice is recorded in an ADR.
+### 4.1 Layers and policies
 
-### 4.2 Default architecture & design conventions
+**Layers** — what a project may need. Each is chosen (4.3) or left out with a reason; the project type (4.4) says which usually apply.
 
-Like the stack, these are **defaults**: `/kickoff` selects and adapts them per project (see 4.3). The ones selected are turned into **rules, skills and enforcement** in the generated setup, not just documented:
+| Layer | Decides |
+|---|---|
+| Main decision | The web framework, app framework, engine, model provider or language (4.5) |
+| Runtime and packages | The runtime, the package manager, a monorepo tool |
+| Backend / API | A custom backend or none, and its framework |
+| Data | The database and where it is hosted, data access (ORM or query builder), migrations |
+| Auth | Sign-in and identity |
+| Content | A CMS, or content in the repository |
+| Hosting and deploy | Where each container runs |
+| CI and updates | The CI service and the dependency-update tool |
+| Styling and UI | The styling system, a component library |
+| Testing | Unit, component and end-to-end tools |
+| Code quality | Linter, formatter, type checker, git hook manager |
+| Services | Email, payments, search, background jobs, error tracking and analytics, file storage |
+| AI | Agent framework, retrieval and vector store, eval framework, tracing of model calls (AI projects and AI features) |
+
+**Policies** — fixed, whatever the stack. The tools that carry them out are chosen like any layer.
+
+- **Versions:** latest stable, resolved live, exact and locked (4.6).
+- **Secrets:** gitleaks on every commit and in CI; nothing secret is ever written, only `.env.example`. gitleaks is KeelWright's own tool — its hooks and the security audit (7.7) rely on it — so it isn't a choice.
+- **Commits:** Conventional Commits, checked on commit.
+- **CI:** runs `check`, the build, the end-to-end tests when there are any, and gitleaks; third-party actions and images are pinned to a commit SHA or digest.
+- **Dependencies:** updated automatically.
+- **Tasks:** the task contract (5.5) — the same task names in every project.
+
+KeelWright's own formats aren't choices either: Markdown documents, Mermaid, Structurizr DSL for C4, W3C design tokens (6.0).
+
+**Docker** is part of the stack only when a chosen tool needs it (e.g. a database that runs locally in containers) or the chosen host runs containers; the hosting ADR says which.
+
+### 4.2 Architecture & design conventions
+
+These are offered, not imposed: `architecture` selects and scales them per project (4.3). The ones selected are turned into **rules, skills and enforcement** in the generated setup, not just documented:
 
 - **Clean Architecture** — dependency rule (domain ← application ← infrastructure / UI), layered folder structure, no framework imports in the domain layer.
 - **Atomic Design** — atoms / molecules / organisms / templates / pages for UI components.
 - **Humble Object** — hard-to-test boundaries (UI, DB, HTTP, external services) stay thin; logic lives in testable objects.
+
+Scale them to the project: full Clean Architecture for a backend with real domain logic; for a small static site, Atomic Design and Humble Object may be enough.
 
 Possible generated enforcement:
 - Lint rule or hook that checks layer imports.
 - Reviewer subagent that knows these patterns.
 - Skill for creating a component at the correct atomic level.
 
-### 4.3 Right-sizing per project
+### 4.3 Choosing the stack
 
-Sections 4.1 and 4.2 are a starting point, not a requirement. `/kickoff` decides the actual stack and conventions from the PRD and the interview:
+The tech lead's part of `architecture` (5.7). For every layer, in this order:
 
-- **Remove** layers the project doesn't need — e.g. a mostly static site may not need Express or a full database (Markdown/MDX content, Supabase only for dynamic features such as forms or bookings).
-- **Swap** choices when the requirements call for it — e.g. the frontend framework, chosen by the rules in 4.7.
-- **Add** what the defaults don't cover — e.g. a queue, a search engine, auth provider, realtime.
-- **Scale conventions to the project** — e.g. full Clean Architecture layering for a backend with real domain logic; for a small static site, Atomic Design and Humble Object may be enough.
+1. **Need.** Which layers the requirements call for, each citing requirement IDs. A layer the project doesn't need is left out with the reason — a mostly static site needs no backend and no database; its content can be Markdown in the repository. A small dynamic feature (a contact form, a newsletter sign-up) is handled inside the chosen framework or by a service, not by adding a layer.
+2. **Constraints** — hard filters; a candidate that fails one is out, with the reason:
+   - the client's requirements on technology, as the client brief records them (e.g. "runs in our Azure tenant", "sign-in with our identity provider"; 5.7);
+   - the team's `required` and `avoid` entries (below);
+   - existing systems the project must work with, the platforms, licences, data residency and compliance (the PRD's NFRs), budget ceilings.
+3. **Shortlist** from the layer's decision pack (4.8): the candidates that pass, of which the 2–3 that fit this project best are compared in depth. The pack's guard rules apply.
+4. **Criteria and weights.** The pack's criteria for the decision, each tied to the requirement IDs or the team preferences that make it matter, each with a proposed weight (high, medium, low). For the main decision and the hard-to-reverse layers, the tech lead confirms or changes the weights in one round of questions before the comparison; for the other layers the proposal stands unless they ask.
+5. **Compare** in a matrix: each criterion rated per candidate with its evidence — a source in the decision pack or a maturity signal (4.8). Whether KeelWright can scaffold a candidate (5.5) is stated as a fact, never weighed.
+6. **Fit as a set.** The chosen layers must work together: the versions as a set (4.6) and the platform fit the packs describe (a framework and its host's adapter, data access and the database driver, auth and the framework). A misfit sends the layer back to step 3.
+7. **Recommend.** One recommendation per layer, with the reasoning; the tech lead decides at gate 2. Each layer is recorded with `STATE set stack`: the choice, the candidates compared, and the constraints and criteria that decided it.
 
-Every deviation from the defaults is recorded as an **ADR**, so the reasoning is kept and `/adopt` audit mode can later check the code against the stack and conventions that were actually chosen.
+**Team preferences — allowed, weighted and visible.** What the people who will build and maintain the project know is often the strongest real criterion, so it is an input, never a hidden default. A team keeps its preferences in `team.json` — `~/.keelwright/team.json`, or the shared file the profile's `teamFile` points to (e.g. in a company repository), so a whole team uses one — maintained by a tech lead with `/keelwright:profile team`:
+
+| Entry | Means | Used as |
+|---|---|---|
+| `skills` | A technology and how well the team knows it (`strong`, `some`) | The **team fit** criterion, weighted like any other |
+| `prefer` | A choice for a layer and the reason (a support contract, an existing account) | Team fit, as above |
+| `required` | A company standard for a layer and the reason | A hard constraint |
+| `avoid` | A choice not to use and the reason | A hard constraint; the tech lead can override it with a reason in the ADR |
+
+The ADRs quote the entries they relied on, and the state keeps the entries used and their date (`stack.preferences`), so a decision can be checked without the file, and a re-run with different preferences shows what changed before anything is re-decided. `team.json` never holds names, email addresses or secrets.
+
+**ADRs — one per decision that is hard to reverse.** A decision is hard to reverse when changing it later means migrating data, rewriting a large part of the code, or changing what users or other systems depend on.
+
+- **ADR-0002 is the main decision** (4.5): the candidates compared, the criteria and weights, the constraints, and the team preferences used.
+- **One ADR each** for the other hard-to-reverse layers: the data store, hosting and deploy target, auth and identity, the backend / API framework, the CMS — and any other layer the tech lead calls hard to reverse. Leaving one of these out is an ADR too ("No database", "No custom backend").
+- **A held-back version** is an ADR, `NNNN-hold-<package>-at-<version>.md`, quoting the range that forced it (4.6).
+- **Every other layer** is a row in the architecture overview's **Stack** table (in ADR-0002 when the project has no overview): the choice, its version, the candidates compared and the deciding reason with requirement IDs.
+- ADRs are written `proposed` and become `accepted` when the tech lead approves their part of gate 2.
+
+**Stable without a default.** Choices vary more between runs without a default. The cached decision packs (4.8), the weights the tech lead confirms and the recorded matrix keep a decision stable and checkable; the evaluation suite grades the reasoning, not one expected winner (8.3).
 
 ### 4.4 Project types
 
-The plugin is not limited to web projects. `/kickoff` first identifies the **project type**, which decides the stack candidates, the documents produced and the conventions researched:
+The plugin is not limited to web projects. `/kickoff` first identifies the **project type**, which decides the main decision (4.5), the layers that usually apply, the documents produced and the conventions researched:
 
-| Project type | Example stack candidates | Type-specific outputs |
+| Project type | Example candidates | Type-specific outputs |
 |---|---|---|
-| Web app / site | Defaults in 4.1 | ERD, C4, routes / page map |
-| Mobile app | React Native / Expo, Flutter, native (Swift / Kotlin) | ERD, C4, screen flow, offline / sync strategy, store release checklist |
-| Game | Unity, Godot, Unreal, Phaser / web | Game design document (core loop, mechanics), scene / state diagram, asset pipeline; ERD only if there is persistent data |
-| AI / LLM project | Python or TypeScript, model provider SDKs, vector DB, eval framework | Model & data flow diagram, prompt / agent design, evaluation plan, cost & latency budget, data / privacy notes |
-| Library / CLI / API | Language-specific | Public API surface, versioning & release policy |
+| Web app / site | Every layer chosen (4.3): web framework, backend, data, auth, hosting | ERD, C4, routes / page map |
+| Mobile app | Expo (React Native), Flutter, native (SwiftUI / Jetpack Compose), Kotlin Multiplatform, Capacitor | ERD, C4, screen flow, offline / sync strategy, store release checklist |
+| Desktop app | Electron, Tauri, .NET (MAUI, Avalonia), Flutter, Wails, native (SwiftUI for macOS, WinUI) | Screen flow, offline / sync strategy, update and distribution strategy, release checklist (signing, notarisation, auto-update, stores) |
+| Game | Godot, Unity, Unreal, Phaser, Defold, Bevy, three.js / Babylon.js | Game design document (core loop, mechanics), scene / state diagram, asset pipeline; ERD only if there is persistent data |
+| AI / LLM project | Python or TypeScript, model provider SDKs, agent frameworks, vector stores, eval frameworks | Model & data flow diagram, prompt / agent design, evaluation plan, cost & latency budget, data / privacy notes |
+| Library / CLI / API | The users' language: TypeScript, Python, Rust, Go, Kotlin / JVM, .NET, Dart, Swift | Public API surface, versioning & release policy |
 
 Where each type-specific output lives — most are folded into existing documents rather than getting their own:
 
 | Output | Lives in | Catalog key |
 |---|---|---|
 | Routes / page map | Architecture overview (web) | `architecture-overview` |
-| Screen flow | `docs/design/screen-flow.md` | `screen-flow` |
-| Offline / sync strategy | An ADR | `adr` |
-| Store release checklist | `docs/release-checklist.md` | `release-checklist` |
+| Screen flow (mobile, desktop) | `docs/design/screen-flow.md` | `screen-flow` |
+| Offline / sync strategy (mobile, desktop) | An ADR | `adr` |
+| Update and distribution strategy (desktop) | An ADR | `adr` |
+| Release checklist (mobile, desktop) | `docs/release-checklist.md` | `release-checklist` |
 | Core loop, mechanics, scene / state diagram | GDD (`docs/gdd.md`) | `game-design-document` |
 | Asset pipeline | `design/asset-pipeline.md` (GDD one-pager) | `asset-pipeline` |
 | Model & data flow, prompt / agent design | `docs/ai/system-design.md` | `ai-system-design` |
@@ -116,64 +167,82 @@ Where each type-specific output lives — most are folded into existing document
 
 Documents that don't fit a project type are skipped rather than forced (e.g. no ERD for a game with no saved data).
 
-**Toolchains.** How a project is built and checked is a second axis, independent of its type: an Expo app and a TypeScript library are both `node`; a Python AI service and a Python library are both `python`. The toolchains are `node`, `python`, `dart` (Flutter), `rust`, `godot` and `editor` (engines and IDEs whose projects are created in their editor: Unity, Unreal, native Xcode / Android Studio apps). Each defines its task runner, manifest and lockfile, git hooks, Dependabot ecosystem and the commands the Claude Code hooks run (5.5); the `prd` step records it with the stack.
+**Toolchains.** How a project is built and checked is a second axis, independent of its type: an Expo app and a TypeScript library are both `node`; a Python AI service and a Python library are both `python`. The toolchains are `node`, `python`, `dart` (Flutter), `rust`, `go`, `dotnet` (.NET), `jvm` (Kotlin and Java with Gradle), `godot`, `editor` (engines and IDEs whose projects are created in their editor: Unity, Unreal, native Xcode / Android Studio apps) and `other` (a toolchain KeelWright doesn't support yet, e.g. PHP, Ruby or Elixir: the documents and the Claude setup are generated as usual, and the scaffold writes a setup document, 5.5). A Tauri app is `node` — its CLI runs from npm scripts — with Rust as a second runtime the preflight checks. Each toolchain defines its task runner, manifest and lockfile, git hooks, dependency-update ecosystem and the commands the Claude Code hooks run (5.5); `architecture` records it with the stack.
 
-### 4.5 Stack recommendation
+### 4.5 The main decision per project type
 
-For anything outside the defaults, `/kickoff` **recommends** a stack instead of assuming one:
+Every type has one **main decision**, made first because the other layers depend on it. ADR-0002 is always this decision.
 
-- 2–3 candidate stacks, compared against the PRD's requirements (platforms, performance, team skills, cost, hosting, ecosystem maturity).
-- One recommended option, with the reasoning.
-- The choice is written into the **PRD** (technical constraints section) and recorded as an **ADR**. The data model in the ERD is then built for the chosen database.
-
-Each project type has its own rules for the **main decision**, kept in the plugin's `reference/<type>-stack.md` and checked in order like the web frontend rules (4.7), stopping at the first match:
-
-| Type | Main decision | Candidates, in order (the last is the default) |
+| Type | Main decision | Decision pack |
 |---|---|---|
-| Web | Frontend framework | The frontend rules (4.7): Astro, Next.js, TanStack Start (one app, SSR, or SPA mode) |
-| Mobile | App framework | Native (SwiftUI / Jetpack Compose) for one-platform apps built on platform-only features or by a native team → Flutter for pixel-identical custom UI or a Dart team → **Expo (React Native) + TypeScript** |
-| Game | Engine | Unreal for consoles / high-end 3D → Unity for its ecosystem or a C# team → Phaser 4 + TypeScript for browser-first games → **Godot 4 with GDScript** |
-| AI / LLM | Language and model provider | TypeScript when it lives in a TypeScript product or team → **Python**; the provider and model compared on quality for the task, cost, latency, context, tool use and data handling, looked up live |
-| Library / CLI / API | Language and distribution | The users' language for a library → Rust for a single-binary CLI → TypeScript for an `npx` CLI → Python for data-work CLIs → Node.js + Express (or FastAPI) for a standalone HTTP API |
+| Web | Web framework, with the rendering each route needs (4.7) | `web-framework` |
+| Mobile | App framework | `mobile-framework` |
+| Desktop | App framework | `desktop-framework` |
+| Game | Engine | `game-engine` |
+| AI / LLM | Model provider and model, and the language | `llm-provider` (model names and prices are looked up live in the providers' documentation, never cached), `backend` |
+| Library / CLI / API | Language and distribution | `library-language` for a library or CLI; `backend` for a standalone HTTP API |
 
-ADR-0002 is always this main decision, naming the rule that matched and the alternatives compared. Each type's rules also give its default layers, conventions, document set, version specs and stack pack ids.
+Each type's rules (`reference/<type>-stack.md`) keep its **deciding questions** — e.g. for a mobile app: which platforms, which platform-only features, the team's languages, offline use — the layers that usually apply, its conventions, documents, version specs and pack ids. They have no ordered candidate list and no defaults: the candidates, and when each fits, are in the decision packs.
+
+**Candidates researched.** The first decision packs cover the list below (decided 2026-12-20). The research checks each candidate and may add or drop some; a pack is about the decision, so a candidate missing from the list can still be compared when a project needs it.
+
+| Decision pack | Candidates |
+|---|---|
+| `web-framework` | TanStack Start, Next.js, React Router (framework mode), Astro, SvelteKit, Nuxt, SolidStart, Angular, Qwik; static site generators: Eleventy, Hugo |
+| `backend` | Express, Fastify, Hono, NestJS; FastAPI, Django; Laravel; Rails; Spring Boot (Kotlin); ASP.NET Core; Go (standard library, chi, Echo); Phoenix |
+| `runtime` | Node.js, Bun, Deno; npm, pnpm; Turborepo, Nx |
+| `database` | PostgreSQL (Supabase, Neon, a cloud's managed PostgreSQL, self-hosted), SQLite / libSQL (Turso, Cloudflare D1), MySQL (PlanetScale), MongoDB, Convex, Firebase |
+| `data-access` | Drizzle, Prisma, Kysely, SQLAlchemy / SQLModel, the Supabase client, plain SQL |
+| `auth` | Supabase Auth, Better Auth, Auth.js, Clerk, WorkOS, Keycloak, Microsoft Entra ID, Amazon Cognito, the company's own OIDC provider |
+| `cms` | Content in the repository (Markdown / MDX), Payload, Sanity, Strapi, Directus, Contentful |
+| `hosting` | Vercel, Netlify, Cloudflare, Fly.io, Railway, Render, AWS (Amplify, Lambda with SST, ECS), Azure (Static Web Apps, App Service, Container Apps), Google Cloud Run, self-hosted (Coolify, Kamal) |
+| `ci` | GitHub Actions, GitLab CI, Bitbucket Pipelines, Azure DevOps; Dependabot, Renovate |
+| `styling` | Tailwind CSS, CSS Modules, Panda CSS, UnoCSS, plain CSS with custom properties; component libraries: shadcn/ui, Radix, React Aria, Mantine, MUI |
+| `testing` | Vitest, Jest, Bun's test runner; Playwright, Cypress; Storybook; MSW |
+| `code-quality` | ESLint with Prettier, Biome, oxlint; Husky, lefthook, the pre-commit framework |
+| `mobile-framework` | Expo (React Native), Flutter, SwiftUI / Jetpack Compose, Kotlin Multiplatform with Compose Multiplatform, Capacitor / Ionic, a PWA; backends: Supabase, Firebase, Appwrite; end-to-end: Maestro, Detox |
+| `desktop-framework` | Electron, Tauri, .NET MAUI, Avalonia, Flutter, Wails, native (SwiftUI for macOS, WinUI) |
+| `game-engine` | Godot, Unity, Unreal, Phaser, Defold, Bevy, three.js, Babylon.js, PlayCanvas, MonoGame |
+| `llm-provider` | Anthropic, OpenAI, Google, Mistral; open-weight models through Amazon Bedrock, Google Vertex AI, Azure AI Foundry, vLLM or Ollama |
+| `agent-framework` | The provider's SDK alone, Claude Agent SDK, OpenAI Agents SDK, LangGraph, Pydantic AI, Mastra, Vercel AI SDK, LlamaIndex |
+| `vector-store` | pgvector, Qdrant, Weaviate, Pinecone, LanceDB, turbopuffer |
+| `ai-evals` | promptfoo, Inspect, DeepEval, Braintrust, Langfuse, Arize Phoenix, LangSmith; plain tests |
+| `library-language` | TypeScript, Python, Rust, Go, Kotlin / JVM, .NET, Dart, Swift; Bun and Deno single-file executables for CLIs |
+| `api-contract` | OpenAPI, TypeSpec, GraphQL, gRPC |
+| `email`, `payments`, `search`, `jobs`, `observability`, `file-storage` | Resend, Postmark, Amazon SES · Stripe, Paddle · PostgreSQL full-text search, Meilisearch, Typesense, Algolia · Inngest, Trigger.dev, BullMQ, Temporal · Sentry, PostHog · Amazon S3, Cloudflare R2, Supabase Storage |
 
 ### 4.6 Version policy: latest stable
 
 Every project starts on the **latest stable version** of each part of its stack.
 
-- **Resolved live on every run.** Versions are looked up from the package registries or official release channels at kickoff time, never from memory, templates or a cached stack pack. The plugin's `scripts/versions.mjs` does this for npm, PyPI, crates.io and pub.dev packages, the Node.js LTS line, CPython, Flutter (with its Dart SDK), Rust, Godot, Unity LTS and GitHub releases, and reports conflicts across the set: npm peers and `engines.node`, `requires-python`, a crate's `rust-version` and a Dart package's SDK constraint. Software without a machine-readable release feed (Unreal Engine, Xcode, Android Studio) is looked up on its official release notes, and the URL is recorded next to the version.
+- **Resolved live on every run.** Versions are looked up from the package registries or official release channels at kickoff time, never from memory, templates or a cached stack pack. The plugin's `scripts/versions.mjs` does this for npm, PyPI, crates.io and pub.dev packages, the Node.js LTS line, CPython, Flutter (with its Dart SDK), Rust, Godot, Unity LTS and GitHub releases, and reports conflicts across the set: npm peers and `engines.node`, `requires-python`, a crate's `rust-version` and a Dart package's SDK constraint. Software without a machine-readable release feed (Unreal Engine, Xcode, Android Studio) is looked up on its official release notes, and the URL is recorded next to the version. The new toolchains add their registries and release channels (Go modules and Go releases, NuGet and the .NET SDK, Maven Central and the JDK's LTS line; section 9, Phase 4).
 - **Stable only.** No alpha, beta, RC, canary or nightly releases. For runtimes with release lines (e.g. Node.js), use the latest **LTS** release, not the "Current" line.
 - **Compatible as a set.** The newest version of one package may not yet support the newest version of another (e.g. a plugin lagging behind a major framework release). In that case, use the newest set that works together and record the held-back package and the reason in an ADR.
-- **Pinned and recorded.** Exact versions are written to the manifest and lockfile, and listed with the lookup date in the PRD's technical section. Two exceptions follow the ecosystem's convention: a **library** declares what its users install as a range with the resolved version as the lower bound (exact pins would conflict with the users' own dependencies), and **Dart and Rust** manifests use caret requirements with the lockfile as the exact record.
+- **Pinned and recorded.** Exact versions are written to the manifest and lockfile, and recorded with the lookup date in the state and the architecture overview's Stack table. Two exceptions follow the ecosystem's convention: a **library** declares what its users install as a range with the resolved version as the lower bound (exact pins would conflict with the users' own dependencies), and **Dart, Rust and Go** manifests use their ecosystem's requirements with the lockfile (or `go.sum`) as the exact record.
 - **Kept current afterwards.** The generated CI includes automated dependency updates (Renovate or Dependabot), and `/adopt` audit mode flags outdated versions (7.1).
 - **Docs match the version.** The research step (5.4) checks that each stack pack matches the resolved major version; if the pack was researched for an older major version, it is refreshed before generating rules.
 
-### 4.7 Frontend selection rules (web projects)
+### 4.7 Web rendering: the deciding question
 
-The deciding question is not the framework name but: **must the first HTML response already contain the content?** Pages that need to rank on Google or be cited by AI search need server-rendered or prerendered HTML — AI crawlers (GPTBot, ClaudeBot, PerplexityBot) fetch raw HTML and don't run JavaScript, and Google still recommends server rendering or prerendering. Pages behind a login don't.
+For a web project the deciding question is not a framework name but: **must the first HTML response already contain the content?** Pages that need to rank on Google or be cited by AI search need server-rendered or prerendered HTML — AI crawlers (GPTBot, ClaudeBot, PerplexityBot) fetch raw HTML and don't run JavaScript, and Google still recommends server rendering or prerendering. Pages behind a login don't.
 
-**Default: TanStack Start.** It runs on Vite, renders routes on the server by default, can turn SSR off per route (selective SSR), has a full client-only SPA mode, and supports static prerendering. So one framework covers public pages, logged-in apps and mixed products — `/kickoff` only changes how it is configured.
+So `architecture` marks every route `static` (prerendered at build time), `server` (rendered on request) or `client` (rendered in the browser), and the project's **mix of routes is a criterion of the `web-framework` decision**: a framework that can't serve the mix is out at step 3 of 4.3. What each framework supports — rendering per route, static export and its limits, hosting adapters — and the traps that change a choice are the pack's guard rules: e.g. TanStack Start's `defaultSsr: false` stopping route-level prerendering; Next.js's `output: 'export'` disabling middleware, Server Actions, ISR, redirects / rewrites / headers, cookies and request-dependent route handlers; Next.js on hosts other than Vercel through its Adapter API (16.2), with cache sync and revalidation work for several self-hosted instances.
 
-`/kickoff` checks these rules in order and stops at the first match. Rules 1–2 are the exceptions where another framework fits better; rules 3–5 configure the default.
+"Mostly static" still allows a few dynamic features (a contact form, a newsletter sign-up): they are handled with the framework's server endpoints, serverless functions or a form service, not by switching frameworks. A large, content-heavy public site with a logged-in app can be split into two apps; the split is an ADR.
 
-| # | If the project… | Choose |
-|---|---|---|
-| 1 | Is content-first and mostly static (blog, docs, landing page, portfolio) | **Astro** (React islands where interactivity is needed) |
-| 2 | Is public and dynamic **and** specifically needs Next.js (existing Next.js code or team, Next-only features or ecosystem) | **Next.js** — on Vercel, an adapter-supported host, or a Node server |
-| 3 | Has public pages **and** a logged-in app | **TanStack Start, one app**: SSR or prerendering for public routes, `ssr: false` on the app routes. If the public part is large and content-heavy, split into two apps instead: Astro for the public site, TanStack Start in SPA mode for the app |
-| 4 | Is public, SEO / AI-search relevant and dynamic | **TanStack Start** with SSR (the default) |
-| 5 | Is entirely behind a login and calls an existing API | **TanStack Start in SPA mode** (client-only, static hosting) |
+One rule holds whatever the framework: **public client-rendered routes** use real `<a href>` links with History API routing (no `#` routes), correct soft-404 handling and fingerprinted asset filenames.
 
-Any choice other than the default is recorded in an ADR with the rule that matched.
+### 4.8 Decision packs — the researched candidates
 
-Guard rules:
-- **Mixing SPA and prerendered routes in TanStack Start:** keep SSR on as the default and switch it off per route for app routes. Setting `defaultSsr: false` globally stops route-level prerendering from working (by design), which makes "SPA app + prerendered blog" setups fragile.
-- **Next.js without a server:** `output: 'export'` produces static files for any host, but disables middleware, Server Actions, ISR, redirects / rewrites / headers, cookies, request-dependent route handlers and default image optimisation. Use it only when none of these are needed; otherwise fall back to Astro or React Router prerendering.
-- **Next.js hosting:** since the stable Adapter API (Next.js 16.2), Next.js is no longer tied to Vercel. Running multiple self-hosted instances still requires cache sync and revalidation work.
-- **Public SPA routes:** if any public page is client-rendered (e.g. SPA mode), it must use real `<a href>` links with History API routing (no `#` routes), correct soft-404 handling and fingerprinted asset filenames.
+A decision pack describes the candidates for one decision — what each can do, when it fits, what rules it out — so a project can choose without a default. It is research, produced and checked like a stack pack (5.4).
 
-These rules are themselves researched content: they are re-checked when the web stack pack is refreshed (5.4).
+- **One per decision** (4.5), `<id>.md`: front matter (`id`, `decision`, `candidates`, `researchedAt`, `status`); the decision's **criteria** (what to compare on, e.g. rendering per route, hosting portability, ecosystem, licence, cost model, team fit); per candidate what it is, its rating on each criterion, when it fits, its deal-breakers, its licence and cost model (from its pricing page, dated), its toolchain, the stack packs it needs and whether KeelWright scaffolds it; the **guard rules** — facts that change a choice; and a **Sources** table with each source's kind. Template: `templates/decision-pack.md`; procedure: `steps/research-decision.md`.
+- **Never a winner.** A pack describes; it never recommends a candidate in general. The recommendation is made per project (4.3), so a pack can't become a default by another name; the validator rejects ranking.
+- **Sources** as for stack packs: official documentation, release notes and pricing pages first, then maintainers' setups, reference projects, and community comparisons only to fill a gap, never alone. Every candidate has at least one official source; a claim about a candidate never rests only on a competitor's material.
+- **Maturity signals, measured.** `scripts/signals.mjs` reads the registries and GitHub — free, and the same every time: the latest version and its date, the releases in the last 12 months, downloads and their trend, the licence, and how many people committed in the last 12 months. A hosted service without a package gets its pricing page and status history instead. Signals are fetched for the shortlist on every run, never cached in a pack.
+- **Cached and refreshed** like stack packs: shipped in the plugin's `decision-packs/` (listed in `decision-packs/shipped.json`), researched packs saved to `~/.keelwright/decision-packs/`, the newer one wins, re-researched after **90 days** or with `--refresh`. A missing or stale pack is researched at the start of `architecture`, after the tech lead is told what it costs.
+- **Checked:** `scripts/packs.mjs validate` — every candidate rated on every criterion with a source, at least one official source per candidate, guard rules with sources, no ranking, the length limit.
+- **Kept honest by the stack packs:** when a stack pack is researched (5.4), what it found is compared with the decision pack's claims about that candidate; contradictions are reported at gate 3 and fixed in the decision pack.
 
 ## 5. Architecture: one entry point, three routes
 
@@ -220,7 +289,7 @@ Each stage has a step name (in backticks), used to re-run it on its own (5.1.2).
 2. `brief` — for a project delivered for a client: the **client brief** — stakeholders and who signs off, the commercial frame, the agreed scope and exclusions, how the client wants to work (the account manager's, 5.7). Skipped for internal and own products. → **Gate 1**, shared with `prd`
 3. `prd` — propose the **document set** from the catalog (6.0) and write the **PRD** and ADR-0001. No technical choices: the PRD states requirements and constraints, never a framework or a version. → **Gate 1** (the user confirms the PRD and the document set)
 4. Produce the remaining documents selected from the catalog (6.0), in three steps that share one gate, each with its own owner (5.7):
-   - `architecture` — the **stack recommendation** (4.5) with versions resolved live (4.6) and the stack ADR, the other ADRs, architecture overview, C4, ERD + `schema.sql`, threat model, AI system design, AI eval plan, public API surface
+   - `architecture` — the **stack**, chosen layer by layer from the decision packs (4.3), with versions resolved live (4.6), ADR-0002 and the ADRs for the other hard-to-reverse decisions, architecture overview, C4, ERD + `schema.sql`, threat model, AI system design, AI eval plan, public API surface
    - `features` — feature breakdown, backlog
    - `design` — visual identity + tokens, screen flow, GDD, asset pipeline, store release checklist
 
@@ -254,7 +323,7 @@ interview → { brief, prd } → { architecture, features, design } → research
 | `interview` | Project type, interview notes (`.keelwright/interview.md`) | — |
 | `brief` | Client brief (`docs/client/brief.md`) — only for a project delivered for a client | Gate 1 (shared with `prd`) |
 | `prd` | PRD, document set, ADR-0001 — no technical choices | Gate 1 |
-| `architecture` | Stack recommendation, resolved versions, stack ADR, other ADRs, architecture overview, C4, ERD + `schema.sql`, threat model, AI system design, AI eval plan, public API surface | Gate 2 (shared with `features` and `design`; each owner approves their own step) |
+| `architecture` | Stack decisions (researching missing or stale decision packs first), resolved versions, ADR-0002 and the other hard-to-reverse ADRs, architecture overview, C4, ERD + `schema.sql`, threat model, AI system design, AI eval plan, public API surface | Gate 2 (shared with `features` and `design`; each owner approves their own step) |
 | `features` | Feature breakdown, backlog | Gate 2 |
 | `design` | Visual identity + `design/tokens.json`, screen flow, GDD, asset pipeline, store release checklist | Gate 2 |
 | `research` | Stack packs for the chosen stack (5.4) | Gate 3 |
@@ -296,9 +365,11 @@ The pipeline state is kept in `.keelwright/state.json` in the generated project.
   "stack": {
     "resolvedAt": "2026-11-16",
     "toolchain": "node",
-    "primary": { "choice": "TanStack Start", "rule": 4, "compared": ["Next.js"] },
-    "versions": { "node": "<x.y.z>", "@tanstack/react-start": "<x.y.z>" },
-    "packs": { "web-tanstack-start": "2026-11-16" }
+    "primary": { "choice": "<framework>", "compared": ["<candidate>", "<candidate>"], "decisionPack": "web-framework@2026-12-20" },
+    "layers": { "database": { "choice": "<database>", "compared": ["<candidate>"], "reason": "NFR-002, FR-004", "adr": "0003" } },
+    "preferences": { "date": "2026-12-01", "used": ["skills: React (strong)"] },
+    "versions": { "node": "<x.y.z>", "<framework package>": "<x.y.z>" },
+    "packs": { "<framework pack>": "2026-11-16" }
   }
 }
 ```
@@ -345,7 +416,7 @@ analyse → { document, research } → gaps → generate → publish
 
 **`research`.** As in 5.4, but for the major versions in use: a project on React 18 gets React 18 conventions, from the documentation for that major. Packs are chosen from the analysis, not from stack rules; the locked version of each pack's primary package is recorded in the state so a cached pack is reused only for the same major. A pack rule that contradicts a convention the analysis recorded is flagged at gate 2, and the project's convention wins unless the user decides otherwise. Newer majors are reported as gaps, never upgraded.
 
-**`gaps`.** For each gap the step shows the fix as a diff — e.g. a gitleaks pre-commit hook, a CI workflow that runs the project's own checks, Dependabot, a single `check` task — and applies it only when the user approves it, one by one, in an order where later fixes can use earlier ones (secrets and hygiene, then tasks, hooks, CI, dependency updates). It uses the project's existing tools (its package manager, its hook manager, its CI system, its task runner) and never replaces them; a new tool comes in only where the project has none, and then the toolchain's default. It never changes application code or the version of an existing dependency; end-of-life runtimes and majors behind are recorded, not upgraded. A committed `.env` is removed from the index with a plain warning to rotate its secrets — history is the user's call. Protected files (`.husky/`, `.pre-commit-config.yaml`) are shown for the user to create when a write is refused. Every decision — applied, applied by the user, declined with the reason, recorded — goes to `.keelwright/gaps.md` as it's made, so a stopped run resumes and the generator doesn't refer to declined fixes; `analyse.mjs --gaps` confirms the applied ones are gone. Nothing is committed by the step.
+**`gaps`.** For each gap the step shows the fix as a diff — e.g. a gitleaks pre-commit hook, a CI workflow that runs the project's own checks, Dependabot, a single `check` task — and applies it only when the user approves it, one by one, in an order where later fixes can use earlier ones (secrets and hygiene, then tasks, hooks, CI, dependency updates). It uses the project's existing tools (its package manager, its hook manager, its CI system, its task runner) and never replaces them; a new tool comes in only where the project has none, and then from the decision pack's candidates that fit the project's toolchain, with a recommendation and the user's choice (4.8). It never changes application code or the version of an existing dependency; end-of-life runtimes and majors behind are recorded, not upgraded. A committed `.env` is removed from the index with a plain warning to rotate its secrets — history is the user's call. Protected files (`.husky/`, `.pre-commit-config.yaml`) are shown for the user to create when a write is refused. Every decision — applied, applied by the user, declined with the reason, recorded — goes to `.keelwright/gaps.md` as it's made, so a stopped run resumes and the generator doesn't refer to declined fixes; `analyse.mjs --gaps` confirms the applied ones are gone. Nothing is committed by the step.
 
 **`generate`.** The shared generator (5.3), reading `.keelwright/analysis.md`, the overview, the ADRs and `.keelwright/gaps.md` instead of the PRD and `.keelwright/scaffold.md`. Commands are the project's real ones (`pnpm test`, `make lint`); `generatecheck` accepts only those in an adopted project and looks for its own ADR folder. Rules come from the conventions the user kept at gate 1 (citing `C-NN` and their evidence) plus the packs' review rules; a pack rule that contradicts a kept convention is set aside in `.keelwright/generate.md`. The hook config comes from the tools the project already has (`analyse.mjs --hook-config`), and the stop check is its own `check` task — off when it has none. An `implement-change` skill replaces `implement-story` (there are no story IDs). CLAUDE.md links to the existing docs and lists the recorded gaps as known limits; an existing `CONTRIBUTING.md` is kept and extended, not replaced; other tools' instruction files are carried over, never deleted. The rules the existing tooling enforces need no prose, as in 5.3.
 
@@ -371,7 +442,7 @@ Generates an agent workflow **tailored to the project** — derived from its PRD
 - `.claude/rules`
 - Project-specific **skills** (e.g. the Atomic Design component skill, fed by the visual identity tokens)
 - **Subagents** (below)
-- **Hooks** (e.g. lint/test on edit, block secrets with gitleaks — Husky pre-commit plus a GitHub Actions step)
+- **Hooks** (e.g. lint/test on edit, block secrets with gitleaks — in the chosen git hook manager plus a CI step)
 - `CONTRIBUTING.md` — generated here, after scaffold, from the same choices as `CLAUDE.md` and the hooks, so all of them use the real commands and never disagree (6.0)
 - Optional (`publish` step, 5.6): **Jira** epics/stories and **Confluence** pages via the Atlassian Rovo MCP server
 
@@ -381,27 +452,28 @@ Rules, skills and hooks are built from the stack packs (5.4). The generator neve
 
 **CLAUDE.md** stays under 200 lines (Claude Code's guidance): what the project is, where the documents are, the commands, the stack, the structure, a few concrete working rules, the workflow and the agents — linking instead of repeating.
 
-**Skills:** `implement-story` (acceptance criteria → tests → code → checks → review → docs) and `new-adr` (numbering, superseding) always; `security-review` when there is a threat model (below); `new-component` (Atomic Design level, theme tokens only) when there is a UI; `new-migration` when there is a database; `change-prompt` (prompt or tool by its `P-` / `T-` ID, eval cases, the `EV-` thresholds) for AI projects; `change-public-api` (breaking or not, the API surface, deprecation, the commit type that sets the version bump) for libraries.
+**Skills:** `implement-story` (acceptance criteria → tests → code → checks → acceptance review → review → docs) and `new-adr` (numbering, superseding) always; `security-review` when there is a threat model (below); `new-component` (Atomic Design level, theme tokens only) when there is a UI; `new-migration` when there is a database; `change-prompt` (prompt or tool by its `P-` / `T-` ID, eval cases, the `EV-` thresholds) for AI projects; `change-public-api` (breaking or not, the API surface, deprecation, the commit type that sets the version bump) for libraries.
 
 **Claude Code hooks** (scripts shipped with the plugin, copied unchanged into `.claude/hooks/`):
 - `guard-files` (before Edit / Write): blocks changes to accepted ADRs except superseding their status, edits to generated files (the theme), and new content gitleaks flags as a secret.
-- `format-on-edit` (after Edit / Write): the toolchain's formatter and linter on the file (Prettier and ESLint; Ruff; `dart format` and `dart analyze`; rustfmt; gdformat and gdlint); remaining lint errors go back to Claude.
+- `format-on-edit` (after Edit / Write): the chosen formatter and linter on the file (e.g. Prettier and ESLint, or Biome; Ruff; `dart format` and `dart analyze`; rustfmt; `gofmt`; `dotnet format`; gdformat and gdlint; for `other`, the commands the tech lead gave); remaining lint errors go back to Claude.
 - `check-on-stop` (Stop): the `check` task when files changed; failures go back to Claude, once per stop.
 
 The hooks read which commands to run from `.claude/hooks/config.json`, which the generator writes for the project's toolchain (without it they use the Node.js defaults), so the same scripts serve every toolchain.
 
 **Settings:** `.claude/settings.json` allows only the project's own tasks and read-only git commands, denies force-push, `--no-verify` commits and reading `.env` files; `.claude/settings.local.json` is git-ignored.
 
-**Checked:** the step passes the project's own `check` task and `scripts/generatecheck.mjs` — CLAUDE.md size, commands that exist and use the project's task runner, paths that exist, no placeholders, the three agents with explicit tools and a read-only reviewer, a read-only `security-reviewer` naming the framework edition and only `SEC-` IDs that exist in the threat model (when there is one), skill descriptions, rule front matter, every applicable review rule covered and no unknown rule IDs, safe permissions, hook scripts present, `.gitignore`, the hook configuration for the toolchain, and CONTRIBUTING.md agreeing with the Conventional Commits check (commitlint or the pre-commit commit-msg hook).
+**Checked:** the step passes the project's own `check` task and `scripts/generatecheck.mjs` — CLAUDE.md size, commands that exist and use the project's task runner, paths that exist, no placeholders, the agents with explicit tools, a read-only reviewer and a read-only `acceptance-reviewer` (kicked-off projects), a read-only `security-reviewer` naming the framework edition and only `SEC-` IDs that exist in the threat model (when there is one), skill descriptions, rule front matter, every applicable review rule covered and no unknown rule IDs, safe permissions, hook scripts present, `.gitignore`, the hook configuration for the toolchain, and CONTRIBUTING.md agreeing with the Conventional Commits check (commitlint or the pre-commit commit-msg hook).
 
 **Generated subagents**
 
 | Subagent | Tools | Role |
 |---|---|---|
 | `reviewer` | Read, Grep, Glob, Bash (read-only commands); `disallowedTools: Write, Edit, MultiEdit, NotebookEdit` | Reviews changes against the chosen conventions (Clean Architecture, Atomic Design, Humble Object), the accepted ADRs and the PRD IDs. Never writes. |
-| `tester` | Read, Grep, Glob, Edit, Write, Bash | Turns acceptance criteria (`WHEN … SHALL`, Given / When / Then) and success criteria (`SC-`) into Vitest and Playwright tests named after their IDs. |
+| `tester` | Read, Grep, Glob, Edit, Write, Bash | Turns acceptance criteria (`WHEN … SHALL`, Given / When / Then) and success criteria (`SC-`) into unit and end-to-end tests with the project's chosen tools, named after their IDs. |
 | `docs-keeper` | Read, Grep, Glob, Edit, Write | Keeps the ERD, `schema.sql`, architecture overview, threat model, backlog and ADR index in sync with the code. Writes new ADRs; never edits accepted ones. |
 | `security-reviewer` (when there is a threat model) | Read, Grep, Glob, Bash (read-only commands); `disallowedTools: Write, Edit, MultiEdit, NotebookEdit` | Reviews changes against the threat model's `SEC-` risks, the security framework for the project type at the edition in `reference/security.md` (7.7), and the stack packs' security rules. Approves unless there is a real issue; at most 5 findings, each with `file:line`, the `SEC-` or framework ID, the evidence and a concrete fix. Never writes. |
+| `acceptance-reviewer` (when the project has stories: kicked off, not adopted) | Read, Grep, Glob, Bash (read-only commands); `disallowedTools: Write, Edit, MultiEdit, NotebookEdit` | Checks a finished story from the product side: each of its acceptance criteria and success criteria met, not met or not testable, with the test or screen that shows it, and any behaviour no criterion asked for. `implement-story` runs it before the `reviewer`; its verdict goes into the pull request description, where the project manager reads it (5.8). Never writes. |
 
 The subagent definitions are tailored to the project (its conventions, commands and paths), not copied boilerplate. For other project types the `tester` uses the stack's test tools (e.g. the eval runner for AI projects).
 
@@ -415,46 +487,43 @@ Rules, skills and commands are based on **researched, current** practices for th
 
 - **What is researched:** project structure, naming, testing strategy, linting / formatting config, security practices, performance pitfalls, CI/CD and release patterns, and how the chosen conventions (4.2) map onto that stack.
 - **Sources, in priority order:** official documentation and style guides → framework maintainers' recommended setups → well-maintained reference projects → community sources, only to fill gaps.
-- **Output — "stack packs":** one Markdown file **per technology** (e.g. `astro`, `tailwind`, `vitest`), so packs are reusable across stacks; a project's stack is the set of packs it uses. Each pack has front matter (`id`, `packages`, researched `major`, `researchedAt`, `status`), one section per research topic, a **Rules** table — each rule concrete, with how it is enforced (`lint`, `format`, `types`, `hook`, `ci`, `test`, `config` or `review`, naming the exact tool and rule) and the sources it rests on — and a **Sources** table with each source's kind. The generator builds rules, skills, commands and hooks from the Rules tables. Template: `templates/stack-pack.md`; procedure: `steps/research-pack.md`.
+- **Output — "stack packs":** one Markdown file **per technology** (e.g. `astro`, `tailwind`, `vitest`), so packs are reusable across stacks; a project's stack is the set of packs it uses. Each pack has front matter (`id`, `packages`, researched `major`, `researchedAt`, `status`), one section per research topic, a **Rules** table — each rule concrete, with how it is enforced (`lint`, `format`, `types`, `hook`, `ci`, `test`, `config` or `review`, naming the exact tool and rule) and the sources it rests on — and a **Sources** table with each source's kind. A **Scaffold** section says how the technology is set up — the official generator and its non-interactive flags, the files it creates, the config files its rules need, the commands that fill the task contract, the CLIs the machine needs and its CI steps — and the scaffold step follows it (5.5). The generator builds rules, skills, commands and hooks from the Rules tables. Template: `templates/stack-pack.md`; procedure: `steps/research-pack.md`.
 - **Security section:** names the framework item each rule guards against when there is one (e.g. `A01` from the OWASP Top 10, 7.7), so the generator can route the rules to `.claude/rules/security.md` and the `security-reviewer`, and the audit can tie a finding back to a rule.
 - **Checked:** `scripts/packs.mjs validate` enforces the structure: every rule cites a source, no rule rests on community sources alone, at least one official source, rule IDs `<ID>-NN`, known enforcement kinds.
 - **Reuse:** stack packs are cached and reused across projects. This keeps runs fast and results consistent, and makes the reasoning behind each rule traceable.
 - **Storage:** packs shipped with the plugin live in `keelwright/stack-packs/` (listed in `stack-packs/shipped.json`, produced and refreshed by the maintainer script `scripts/research-pack.mjs`). Packs researched during a run are saved to `~/.keelwright/stack-packs/` after gate 3, because the installed plugin folder is replaced on plugin updates. When both exist, the newer pack for the project's major wins; the cache keeps one file per pack and major (`<id>@<major>.md`), so a pack researched for an older major (for `/adopt`) sits next to the current one instead of replacing it. The packs a project uses are copied into `<project>/.keelwright/stack-packs/`, where they are reviewed and edited at gate 3 — edits there apply to that project only. Each project records the pack ids and research dates in `.keelwright/state.json`.
-- **Shipped first:** the default web stack (TanStack Start, Express, Supabase / PostgreSQL, Tailwind, Vitest, Playwright, Vercel) and Astro. All other stacks are researched the first time a project needs them.
+- **Shipped as a cache, not a default:** the packs listed in `stack-packs/shipped.json` (today the web defaults of Phases 1–3 and Astro). A shipped pack saves research time; it never makes its technology more likely to be chosen (4.3). Every other pack is researched the first time a project needs it.
 - **Refresh policy:** a stack pack is re-researched when it is older than **90 days**, when the resolved major version of the stack changes (4.6), or on demand with a `--refresh` flag.
 - **Review:** like the other documents, the stack packs are editable and go through a review gate (gate 3) before generation. Rules that contradict an accepted ADR are kept but flagged as not applicable to the project.
-- **Frontend rules re-checked:** when a framework pack is researched, the step compares its findings with the frontend selection rules (4.7) and reports contradictions at the gate; the rules themselves are updated in the plugin, not by a project run.
+- **Decision packs re-checked:** when a stack pack is researched, the step compares its findings with what the decision pack says about that technology — capabilities, guard rules (4.8) — and reports contradictions at the gate; the decision pack is corrected in the user's cache, and in the plugin by the maintainer.
 
 ### 5.5 Scaffold step
 
-Creates a working repository for the chosen stack, using the versions resolved in the `prd` step (4.6).
+Creates a working repository for the chosen stack, using the versions resolved in `architecture` (4.6).
 
-**Before anything is created**, a preflight (`scripts/preflight.mjs`) checks the machine: the local Node.js must satisfy every resolved package's `engines.node` (required), should be the resolved LTS (recommended), and git, gitleaks and — with a database — the Supabase CLI and Docker must be installed. A missing requirement stops the step with instructions; a recommendation only warns.
+**What to create comes from the stack packs.** Each pack's **Scaffold** section (5.4) says how its technology is set up: the official generator and its non-interactive flags, the files it creates, the config files the pack's rules need, the commands that fill the task contract, the CLIs the machine needs, and its CI steps. KeelWright adds the policies (4.1) and checks the result; it holds no knowledge of a particular framework.
 
-**Web projects** get (details in `reference/web-scaffold.md`):
-- The app, created with the framework's official generator pinned to its resolved version, non-interactive, then shaped to the architecture overview's code structure. It is a **walking skeleton**: every P1 route exists with its layout, title, `lang` and a placeholder heading; features come later.
-- npm by default (unless the user or an ADR chooses otherwise); exact versions in the manifest and a committed lockfile; `.nvmrc` pins the LTS, `engines.node` the strictest requirement of the installed packages. Tools the stack packs require (lint plugins, configs) are resolved at this point and added to the recorded versions.
-- Standard npm script names — `dev`, `build`, `preview`, `lint`, `format`, `format:check`, `typecheck`, `test`, `test:e2e`, `tokens`, `check` — which CONTRIBUTING.md, CLAUDE.md, the hooks and CI all rely on.
+**Before anything is created**, a preflight (`scripts/preflight.mjs`) checks the machine: the toolchain's runtime must satisfy every resolved package's requirement (required) and should be the resolved LTS (recommended); git, gitleaks and the CLIs the packs' Scaffold sections list (e.g. a database CLI and Docker when the database runs locally in containers) must be installed. A missing requirement stops the step with instructions; a recommendation only warns.
+
+**Every project gets:**
+- The app, created with the official generator pinned to its resolved version, non-interactive, then shaped to the architecture overview's code structure — or, where no non-interactive generator exists, an official template pinned to a commit or the minimal files by hand. It is a **walking skeleton**: web — every P1 route with its layout, title, `lang` and a placeholder heading; mobile and desktop — every P1 screen of the screen flow; game — the GDD's scenes wired from start to quit and one game rule with a test; AI — one prompt file per `P-` ID, typed tool stubs per `T-` ID, the model adapter and the `eval` task over the seed dataset; library — the P1 `API-` items as typed stubs, `--help` / `--version` for a CLI, and the package build. Features come later, story by story.
+- The chosen package manager; exact versions in the manifest and a committed lockfile, with the ecosystem exceptions of 4.6; the runtime pinned. Tools the packs require (lint plugins, configs) are resolved now and added to the recorded versions.
+- **The task contract** — the same task names in every project: `dev`, `build`, `preview`, `lint`, `format`, `format:check`, `typecheck`, `test`, `test:e2e`, `tokens`, `eval` (AI projects: offline evals, which cost money and are never part of `check`), `check` — run through the toolchain's task runner (npm scripts, poethepoet tasks, `just` recipes), so CONTRIBUTING.md, CLAUDE.md, the hooks and CI can all rely on them.
 - Configuration applying every stack-pack rule of kind `config`, `lint`, `format` and `types` that gate 3 left applicable; each applied (or skipped) rule is recorded in `.keelwright/scaffold.md` for the generator and for audits.
-- Tailwind theme generated from `design/tokens.json` by a script copied into the project (`scripts/tokens-to-css.mjs`), with a drift check in `npm run check`.
-- Husky with lint-staged, commitlint (Conventional Commits) and a gitleaks pre-commit hook.
-- GitHub Actions CI — check, build, Playwright, gitleaks, commitlint — with every action pinned to a commit SHA (`scripts/versions.mjs` resolves release tags to SHAs).
-- Dependabot for npm and GitHub Actions (Renovate when chosen instead).
-- A Vitest unit test of a real helper and a Playwright smoke test over the P1 routes, passing out of the box.
-- When a database is used: `docs/architecture/schema.sql` copied into the first migration (6.0, data model lifecycle) — with the Supabase CLI's local setup when the database is Supabase, otherwise with the migration tool the ADRs chose (plain SQL in `migrations/` until one is chosen).
+- The theme generated from `design/tokens.json` into the chosen styling system (CSS custom properties, Tailwind's `@theme`, a TypeScript object for React Native, a Dart class for Flutter, …) by a script copied into the project (`scripts/tokens-to-css.mjs`), with a drift check in `check`.
+- Git hooks with the chosen hook manager: gitleaks on staged changes and the Conventional Commits check on the message, with revisions pinned.
+- CI on the chosen service: `check`, the build, the end-to-end tests, gitleaks and the commit check, with every third-party action or image pinned to a commit SHA or digest (`scripts/versions.mjs` resolves release tags to SHAs).
+- Automated dependency updates: Dependabot on GitHub, Renovate elsewhere or when the stack chose it.
+- One unit test of a real helper and one end-to-end smoke test over the P1 routes or screens (or the type's equivalent), passing out of the box.
+- With a database: `docs/architecture/schema.sql` copied into the first migration of the chosen migration tool (6.0, data model lifecycle).
 - A package that installing forces below its resolved version gets a hold-back ADR from the scaffold itself (a new file, so not an edit to an earlier step).
 - `.env.example`; no secrets are ever written.
 
-The step must pass `npm run check`, `npm run build`, `npm run test:e2e` and `scripts/scaffoldcheck.mjs` (exact versions, scripts, hooks with gitleaks, pinned actions, dependency updates, theme in sync, migration present) before it completes. It records configuration files as its outputs, not source folders, so ordinary feature work doesn't count as an edit to the scaffold. It never commits for the user.
+The step must pass `check`, `build`, `test:e2e` (when there are end-to-end tests) and `scripts/scaffoldcheck.mjs` before it completes. **`scaffoldcheck` checks the policies and the contract, never particular tools:** exact versions, the tasks, hooks with gitleaks and the commit check, pinned CI, dependency updates, the theme in sync, a migration when there is a schema. The step records configuration files as its outputs, not source folders, so ordinary feature work doesn't count as an edit to the scaffold. It never commits for the user.
 
-**Other project types** follow the same steps with their toolchain's tools (details in `reference/toolchains.md`; the mechanical parts are in `scripts/lib/toolchains.mjs`, shared by preflight, `scaffoldcheck` and `generatecheck`):
+**Toolchains** (details in `reference/toolchains.md`; the mechanical parts are in `scripts/lib/toolchains.mjs`, shared by preflight, `scaffoldcheck` and `generatecheck`) set the task runner, manifest and lockfile, runtime pin and hook framework: npm scripts and the chosen hook manager for `node`; poethepoet for `python`; `just` for `dart`, `rust`, `go`, `dotnet`, `jvm` and `godot`; the pre-commit framework outside `node`, with gitleaks and a Conventional Commits commit-msg hook.
 
-- **Generator:** the official one, pinned and non-interactive — `create-expo-app` (with `--no-agents-md`, since the generator owns the agent files), `flutter create --empty`, `uv init --app|--lib`, `cargo new`. Where no non-interactive generator exists, an official template pinned to a commit (Phaser) or the minimal files by hand (Godot's `project.godot`, an npm library).
-- **The task contract:** the same task names in every project — `dev`, `build`, `lint`, `format`, `format:check`, `typecheck`, `test`, `test:e2e`, `tokens`, `eval` (AI projects: offline evals, which cost money and are never part of `check`), `check` — run as npm scripts, poethepoet tasks (`uv run poe <task>`) or `just` recipes (`just <task>`; dashes instead of colons).
-- **Git hooks:** Husky for Node.js projects; the pre-commit framework for the others, with gitleaks and a Conventional Commits commit-msg hook, revisions pinned to commit SHAs.
-- **Walking skeleton per type:** mobile — every P1 screen of the screen flow; game — the GDD's scenes wired from start to quit and one game rule with a test; AI — one prompt file per `P-` ID, typed tool stubs per `T-` ID, the model adapter and the `eval` task over the seed dataset; library — the P1 `API-` items as typed stubs, `--help` / `--version` for a CLI, and the package build.
-- **Theme:** `design/tokens.json` also generates a TypeScript object (React Native / Expo) or a Dart constants class (Flutter); the output file's extension picks the target.
-- **Editor-based engines** (Unity, Unreal, native IDE apps) have no command-line generator for KeelWright to run, so the step writes `docs/setup.md` (engine version, how to create the project in this folder, packages, where code goes, how to run tests) and still creates everything that doesn't need the engine: `.gitignore`, Git LFS patterns, git hooks, CI with gitleaks, Dependabot. The documents and the Claude setup are generated as usual.
+**When KeelWright can't scaffold the choice** — an engine or IDE whose projects are created in their editor (Unity, Unreal, native Xcode / Android Studio apps: `editor`), or a toolchain it doesn't support yet (`other`) — the step writes `docs/setup.md` (versions, how to create the project in this folder, packages, where code goes, how to run the tasks) and still creates everything that doesn't need the toolchain: `.gitignore`, Git LFS patterns where binary assets need them, git hooks with gitleaks, CI, dependency updates. For `other`, the tech lead gives the commands for the task contract, which the hooks, CI and CLAUDE.md use. The documents and the Claude setup are generated as usual.
 
 ### 5.6 Publish step: Jira and Confluence
 
@@ -478,7 +547,7 @@ Different roles work with different documents. A personal profile (`~/.keelwrigh
   | Role | Runs |
   |---|---|
   | Developer | every step (a solo developer runs the whole kickoff) |
-  | Tech lead | every step; owns the technical decisions: the stack (in `architecture`), architecture, C4, ERD, threat model, `research`, `scaffold`, `generate` |
+  | Tech lead | every step; owns the technical decisions: the stack (in `architecture`) and the team preferences it weighs (4.3), architecture, C4, ERD, threat model, `research`, `scaffold`, `generate` |
   | Designer | `design`: visual identity + tokens, screen flow, GDD, asset pipeline. On a team without a designer, the tech lead or a developer runs it |
   | Project manager | `interview` (product questions only), `prd` (no stack), `features`, `publish`; `brief` when there is no account manager |
   | Business analyst | `interview`, `prd`, `features`, `publish` |
@@ -488,7 +557,7 @@ Different roles work with different documents. A personal profile (`~/.keelwrigh
   `/adopt`'s create-mode steps are technical: a developer or tech lead runs them (a PM or BA only `publish`). A gate shared by several owners (gate 2: the tech lead's `architecture`, the PM's `features`, the designer's `design`) is approved part by part, each owner approving their own step.
 
 - **The account manager** owns the client relationship, not delivery: research on agency roles (2026-11-23) agrees that the account manager is the client's single contact and owns the commercial side — what was agreed in sales, the statement of work, change requests with their cost and timeline impact, expectations and updates — while the project manager owns scope, schedule and delivery ([Productive](https://productive.io/blog/project-manager-vs-account-manager/), [Monterail](https://www.monterail.com/blog/account-managers-software-development), [Bitrix24 on the sales-to-delivery handoff](https://www.bitrix24.com/articles/promise-to-delivery-handoff-scope-trust.php), [Connexify on change requests](https://www.connexify.io/blog/how-to-write-an-onboarding-sow-that-prevents-rework)). So KeelWright gives them three things:
-  - **The client brief** (`brief` step, `docs/client/brief.md`, only for a project delivered for a client): stakeholders and who signs off, the contract type, deadline and change-request process, the agreed scope, exclusions and scoping assumptions, how the client wants updates. The PRD builds on it and never contradicts it.
+  - **The client brief** (`brief` step, `docs/client/brief.md`, only for a project delivered for a client): stakeholders and who signs off, the contract type, deadline and change-request process, the agreed scope, exclusions and scoping assumptions, the client's requirements on technology as the client states them (their cloud, identity provider or code hosting — recorded, never chosen: they are hard constraints for the stack, 4.3), how the client wants updates. The PRD builds on it and never contradicts it.
   - **Questions for the client.** `(am)` means *only the client can answer*: `/kickoff questions` gathers every `(am)` question in every document (`STATE markers --all`) into one plain-language message to send, and puts the client's answers back into the documents.
   - **The scope change log** (`docs/client/changes.md`). Approving the PRD or the feature breakdown records the agreed scope (`state.scope`: stories with priority, features with slice). A later edit that adds, drops or moves one (`STATE scope`) becomes a `CH-` row before the edit is accepted; the account manager decides each: a **change request** for the client, or **in scope**.
   Account health, renewals and growth stay in the CRM, outside KeelWright.
@@ -499,21 +568,46 @@ Different roles work with different documents. A personal profile (`~/.keelwrigh
   |---|---|
   | Developer, tech lead | architecture overview, ADRs, C4, ERD, threat model, API surface, development workflow, stack packs, the tooling gaps, the Claude setup |
   | Designer | visual identity and tokens, screen flow |
-  | Project manager | PRD (goals, scope, release plan), feature breakdown and backlog, release checklist, Jira |
+  | Project manager | PRD (goals, scope, release plan), feature breakdown and backlog, release checklist, Jira, `docs/pm/` (5.8) |
   | Business analyst | PRD requirements and acceptance criteria, user stories, feature breakdown and backlog, test scenarios |
   | Account manager | the client brief and the scope change log (`docs/client/`) |
 
 - **The questions they're asked.** Every open question carries the role that can answer it: `[NEEDS CLARIFICATION (lead): …]`. **A project manager, business analyst or account manager is never asked a technical question**: the interview asks them the product side and records the technical side as a `(lead)` question, which the tech lead answers at the start of `architecture`. A gate asks the person only the questions for their role; the others stay open for the right person and are listed as waiting on them.
 - **How results are shown** — a developer or tech lead sees diffs, versions and files; a designer the look, the screens and the tokens; a PM sees scope, risks and what is blocked; a BA sees requirements, criteria and data gaps.
 - **Defaults** — the name fills `owner` and `decision-makers` instead of a marker; the Jira project and Confluence space prefill `publish`.
-- **Extras on request** — documents only one role needs are offered, never part of the default set. For product work KeelWright **uses [pm-skills](https://github.com/phuryn/pm-skills)** (MIT) rather than copying it: when it is installed, the PM profile is offered its workflows on the project's documents (OKRs, outcome roadmap, pre-mortem, PRD red-team, stakeholder map, release notes); when it isn't, KeelWright says how to install it. KeelWright's own PRD stays the engineering-facing one that the architecture is built from.
+- **Extras on request** — documents only one role needs are offered, never part of the default set. A role's recurring work after the kickoff is done by its **role skills** (5.8), KeelWright's own; discovery and strategy are left to pm-skills (5.8). KeelWright's own PRD stays the engineering-facing one that the architecture is built from.
 
 **How it is built** (`scripts/profile.mjs`, `commands/profile.md`, the `owners` of each step in `scripts/lib/pipeline.mjs`):
 - `STATE next --role <role>` returns the person's next step, the gate steps waiting for their review, or a `handoff` listing what waits on whom; `STATE start --role` refuses another role's step; `STATE approve <gate> --role` approves only their steps in the gate.
 - The tags are `dev`, `lead`, `design`, `pm`, `ba` and `am`; an untagged question is anyone's, and an unknown tag counts as untagged. `STATE markers --role <tag>` lists the person's questions and counts the ones waiting on each other role. A gate's approval is never blocked by another role's questions — they stay open in the document for the right person.
 - The working sets are file patterns per role (`WORKING_SETS` in `scripts/lib/profile.mjs`); no role means everything is in the working set, as before profiles. Until the account manager's set is defined, everything is summarised for them.
 - The doctor's committed record (`.keelwright/doctor.md`) is the team's and doesn't change with the profile; only what the command shows does — the areas in the role's order (`DOCTOR_ORDER`) and in the role's terms.
-- pm-skills counts as installed when a plugin from its marketplace is in Claude Code's installed plugins.
+
+### 5.8 Role skills — the work after the kickoff
+
+The pipelines end when the project is set up; the people on it keep working. **Role skills** do a role's recurring work on the **project's own records** — the IDs, the state, the open questions, the scope change log, the doctor's history, git — which a general assistant doesn't know. They are plugin skills (`skills/<name>/SKILL.md`, run as `/keelwright:<name>`), not files generated into the project, so every KeelWright project, kicked off or adopted, gets them wherever the plugin runs (the terminal, Claude Desktop, Cowork), and they improve with the plugin.
+
+- **Facts by script, words by the model.** Each skill has a mechanical part (`scripts/roles.mjs <skill> --json`: read-only, offline, free) and writes only from those facts; every statement cites an ID or a file, as the doctor's findings do (7.0).
+- **Researched, not copied.** What a good status update, risk log or release note holds comes from a **role pack** (`role-packs/<role>.md`): sourced practice — e.g. the Scrum Guide, the Kanban Guide, PMBOK 7, Shape Up, INVEST — in the stack packs' form, with a Rules table whose "Applied in" column names the skill that applies each rule. Role packs ship with the plugin and are refreshed by the maintainer (`scripts/research-pack.mjs --role`), not per project.
+- **Changes go through the existing paths.** A skill that would change an approved document (`impact`, `refine`) shows the change as a diff its owner approves; the edit is then detected like any other (5.1.1), and a change to the agreed scope becomes a `CH-` row for the account manager (5.7).
+- **Owned by a role, open to all.** Each skill names its roles, which decide only where it is offered (after a gate, at the end of a kickoff, by `/start` on a finished project); anyone can run it.
+- **Templates** for what the skills write live in `templates/pm/` and follow 6.1.
+
+**The project manager's skills** come first:
+
+| Skill | Does | Writes |
+|---|---|---|
+| `/keelwright:status-update` | A status update since the last one: what was delivered (stories whose tests pass, commits by story ID), what comes next in the slice, what is blocked and on whom (open questions by role), scope changes, the doctor's trend, risks that changed | `docs/pm/updates/<date>.md` |
+| `/keelwright:impact <change>` | For a proposed change: the stories, requirements, features, ADRs, screens and tables it touches, by ID; the slice it lands in and what moves because of it; for a client project, a `CH-` draft for the account manager | Nothing until approved; then the document edits and the `CH-` row |
+| `/keelwright:refine` | Each story against INVEST and each acceptance criterion against the testable forms (6.1); stories too big for their slice, with a split; requirements without a story and stories without a requirement | Proposed edits, as diffs |
+| `/keelwright:risks` | The RAID log — risks, assumptions, issues and dependencies (`RK-`, `AS-`, `IS-`, `DP-`) — from the PRD's risks and assumptions, ADR consequences, `TD-` items, the threat model's open `SEC-` risks in plain words, and questions that block work; each with an owner role and a date to review it | `docs/pm/risks.md` |
+| `/keelwright:roadmap` | Now / next / later from the feature slices, each slice tied to the success criteria (`SC-`) it moves | `docs/pm/roadmap.md` |
+| `/keelwright:release-notes [<from>..<to>]` | Release notes from the Conventional Commits in a range, grouped by feature and story, for the audience the PM picks (the client, users, the team); breaking changes first | `docs/pm/releases/<version>.md` |
+| `/keelwright:coverage` | Which stories and acceptance criteria have tests named after them, whether those passed in the last CI run when it can be read, and which have none; the `acceptance-reviewer`'s verdicts (5.3) when the pull requests can be read | Shown only |
+
+`coverage` belongs to the business analyst too. **Next**, the same pattern for the other roles, each with its role pack: the business analyst (traceability from requirement to story, criterion and test; test scenarios from the criteria; a data dictionary from the ERD), the account manager (a client update in the client's terms, built on `status-update`; a change request with its cost and timeline impact, built on `impact`), and the designer (token drift; screens in the screen flow with no route or component).
+
+**What KeelWright leaves to others.** Discovery and strategy — OKRs, market research, positioning, pricing, go-to-market — are outside KeelWright. For them the PM profile is offered [pm-skills](https://github.com/phuryn/pm-skills) (MIT) when it is installed, and told how to install it when it isn't; KeelWright uses it and never copies it. pm-skills counts as installed when a plugin from its marketplace is in Claude Code's installed plugins.
 
 ## 6. Document catalog
 
@@ -543,8 +637,8 @@ Each document has a **key** — the name of its template — used in the PRD's `
 | `threat-model` | Threat model: assets and data classes (personal data marked), roles and what each may do, trust boundaries and entry points (from the C4 containers), `SEC-` risks — each with where it can happen (paths, routes, tables, tools), its mitigation, how that is enforced (RLS policy, test, lint rule, review) and a status | there is something to attack: a backend (including a managed one), user accounts, stored personal data, an API others call, an LLM with tools or user data, or a package or binary others install | `docs/security/threat-model.md` (1–2 pages) | `templates/threat-model.md` |
 | `feature-breakdown` | Feature breakdown | more than ~5 features, or delivery in several slices | `docs/features.md` | `templates/feature-breakdown.md` |
 | `visual-identity` | Visual identity | the project has a user-facing UI — for a game only when its UI is built with a UI framework | `docs/design/visual-identity.md` + `design/tokens.json` | `templates/visual-identity.md` |
-| `screen-flow` | Mobile screen flow | project type is mobile | `docs/design/screen-flow.md` | `templates/screen-flow.md` |
-| `release-checklist` | Store release checklist | project type is mobile and ships to app stores | `docs/release-checklist.md` | `templates/release-checklist.md` |
+| `screen-flow` | Screen flow | project type is mobile or desktop | `docs/design/screen-flow.md` | `templates/screen-flow.md` |
+| `release-checklist` | Release checklist (stores, signing, updates) | project type is mobile or desktop and ships to app stores or as signed installers | `docs/release-checklist.md` | `templates/release-checklist.md` |
 | `game-design-document` | Game design document (incl. scene / state diagram) | project type is game | `docs/gdd.md` + `design/<system>.md` one-pagers | `templates/game-design-document.md` |
 | `asset-pipeline` | Asset pipeline | project type is game | `design/asset-pipeline.md` | `templates/asset-pipeline.md` |
 | `ai-system-design` | AI system design (model & data flow, prompts, tools, guardrails) | the project calls an LLM or ML model | `docs/ai/system-design.md` | `templates/ai-system-design.md` |
@@ -561,7 +655,7 @@ Each document has a **key** — the name of its template — used in the PRD's `
 
 Diagrams are kept **as code** in the repository, versioned with the project. All templates ship with the plugin.
 
-**Visual identity → code.** The tokens file uses the W3C Design Tokens (DTCG) format, whose first stable version (2025.10) shipped in October 2025. The Tailwind theme (`@theme` in CSS, Tailwind v4) is generated from it, so colours, fonts and spacing are defined once. The document explains intent; the tokens file holds the values.
+**Visual identity → code.** The tokens file uses the W3C Design Tokens (DTCG) format, whose first stable version (2025.10) shipped in October 2025. The theme of the chosen styling system is generated from it (e.g. CSS custom properties, Tailwind's `@theme`, a TypeScript or Dart object), so colours, fonts and spacing are defined once. The document explains intent; the tokens file holds the values.
 
 **Data model lifecycle.** The ERD explains meaning and rules; `schema.sql` holds the exact DDL. Entity names in the diagram are the real table names, so the ERD, `schema.sql` and the migrations can be compared mechanically. Before scaffold, `schema.sql` is the source of truth and is edited at Gate 2. The scaffold step copies it into the first migration (e.g. `supabase/migrations/<timestamp>_init.sql`). From then on the migrations are the source of truth, and the `docs-keeper` subagent updates `schema.sql` and the ERD when a migration changes the schema; `/adopt` audit mode flags them when they fall behind (7.1).
 
@@ -572,7 +666,7 @@ Diagrams are kept **as code** in the repository, versioned with the project. All
 All templates follow the same rules, based on research into PRD, ADR, GDD, eval and screen-flow best practice:
 
 - **Short.** PRD 1–3 pages, ADR one page, GDD max 2 pages. Small documents stay current; large ones go stale.
-- **Stable IDs.** `SC-001` (success criteria), `US-1` (user stories), `FR-001` / `NFR-001` (requirements), `ADR-NNNN`, `A-1` / `F-01` (activities / features), `BL-001` / `TD-001` (backlog / tech debt), `EV-001` (eval criteria), `S-01` (screens), `P-01` / `T-01` (prompts / tools in the AI system design), `API-001` (public API items), `SEC-01` (threat model risks). IDs are never renumbered, so agents and other documents can reference them.
+- **Stable IDs.** `SC-001` (success criteria), `US-1` (user stories), `FR-001` / `NFR-001` (requirements), `ADR-NNNN`, `A-1` / `F-01` (activities / features), `BL-001` / `TD-001` (backlog / tech debt), `EV-001` (eval criteria), `S-01` (screens), `P-01` / `T-01` (prompts / tools in the AI system design), `API-001` (public API items), `SEC-01` (threat model risks), `RK-01` / `AS-01` / `IS-01` / `DP-01` (risks, assumptions, issues and dependencies in the RAID log, 5.8). IDs are never renumbered, so agents and other documents can reference them.
 - **Testable.** Acceptance criteria use `WHEN … THE SYSTEM SHALL …` or Given / When / Then, so they convert directly into tests.
 - **What vs how.** The PRD describes what and why; the stack and architecture live in ADRs and CLAUDE.md.
 - **Explicit non-goals and status.** Every document template has non-goals (or a cut list) where they apply and a `status` field in its front matter (`CONTRIBUTING.md` uses a hidden comment instead, see 6.0). Code-format templates (`schema.sql`, `workspace.dsl`) carry their rules in a header comment instead.
@@ -590,7 +684,7 @@ Documents are generated from each other, so they stay consistent:
 - Prompt and tool IDs (`P-`, `T-`) in the AI system design become prompt files and tool names in code.
 - Screen IDs (`S-`) become route / component names.
 - The feature breakdown's slices drive the PRD release plan; anything outside the current slice goes to the backlog with a reason and a revisit trigger.
-- Visual identity tokens become the Tailwind theme and feed the Atomic Design component skill.
+- Visual identity tokens become the theme of the chosen styling system and feed the Atomic Design component skill.
 - The architecture overview indexes the ADRs and links the C4 workspace and ERD instead of repeating them.
 - Feature breakdown and backlog IDs (`F-`, `BL-`) map to Jira epics and issues when Jira output is on.
 
@@ -624,7 +718,7 @@ Documents are generated from each other, so they stay consistent:
 - Rules describing conventions the code doesn't follow — or clear conventions in the code no rule mentions.
 - Hooks calling scripts or linters that no longer exist.
 - New areas without coverage (new service, migrations folder, infra directory).
-- Documents listed in the PRD's document set that are missing or stale (e.g. an ERD or `schema.sql` that no longer matches the migrations, a tokens file out of sync with the Tailwind theme).
+- Documents listed in the PRD's document set that are missing or stale (e.g. an ERD or `schema.sql` that no longer matches the migrations, a tokens file out of sync with the generated theme).
 - `CONTRIBUTING.md` and `CLAUDE.md` / hooks disagreeing (e.g. different commit format or test command).
 
 ### 7.2 Quality — is the setup well written?
@@ -680,12 +774,13 @@ The setup itself; the project's code and dependencies are the security audit (7.
 
 `/keelwright:doctor security` runs only this area; every doctor run includes its mechanical checks. Like the rest of the doctor it is read-only, mechanical and free by default, with judgement behind `--deep`.
 
-**Frameworks per project type.** The editions live in `reference/security.md` and are updated in the plugin (like the frontend rules, 4.7), never looked up per run; the generated `security-reviewer` names the same edition.
+**Frameworks per project type.** The editions live in `reference/security.md` and are updated in the plugin, never looked up per run; the generated `security-reviewer` names the same edition.
 
 | Project type | Framework |
 |---|---|
 | Web | OWASP Top 10 (2025), with ASVS 5.0 level 1 as the checklist behind it |
 | Mobile | OWASP MASVS 2 |
+| Desktop | The web or API list for anything that talks to a backend, plus the chosen framework's own security guidance (e.g. Electron's security checklist, Tauri's capabilities); the edition is fixed in `reference/security.md` when the type is built |
 | AI / LLM | OWASP Top 10 for LLM Applications (2025), plus the web or API list for the rest of the system |
 | Library / CLI / API | OWASP API Security Top 10 (2023) for an API; for a library or CLI: input handling, unsafe defaults and supply chain (what the published package contains, install scripts, pinned release workflow) |
 | Game | The API list for an online backend; otherwise the mechanical checks only |
@@ -725,7 +820,7 @@ KeelWright is improved by running it on real projects and measuring how well eac
 The first Phase 1 run uses a project that is:
 
 - Small enough to complete end to end in a short time.
-- Mostly static with a few optional dynamic features — to test stack right-sizing (4.3).
+- Mostly static with a few optional dynamic features — to test leaving out the layers a project doesn't need (4.3).
 - UI-centric — to exercise Atomic Design, Playwright and Vercel deployment.
 - Documented through the PRD and ADR templates.
 
@@ -755,9 +850,9 @@ Snapshots for the edit comparison live in `.keelwright/snapshots/` only until th
 An automated suite in the plugin's `evals/` folder (`node evals/run.mjs`; details in `evals/README.md`):
 
 - **Runner:** each run starts a headless Claude Code session (`claude -p`) with the plugin, in a temporary folder outside the repository; it answers the interview from the case and approves gates up to the case's stop gate.
-- **Cases:** a project description, scripted interview answers, a stop gate and the expected results. The first three cover frontend rules 1, 3 and 5: the personal website test project, a SaaS app with logins and stored data, and an internal dashboard behind a login. One case per other project type follows — a mobile app with offline use, a browser game, an AI assistant with tools, and a command-line tool — each checking the type, the main decision, the toolchain and the type-specific documents.
+- **Cases:** a project description, scripted interview answers (and, where a case needs them, team preferences and a client brief), a stop gate and the expected results. The first three are web projects with different mixes of routes (4.7): the personal website test project, a SaaS app with logins and stored data, and an internal dashboard behind a login. One case per other project type follows — a mobile app with offline use, a browser game, an AI assistant with tools, a command-line tool and a desktop app — each checking the type, the main decision, the toolchain and the type-specific documents. Cases where a choice must follow a constraint or a preference — a client that requires Azure and .NET, a team that works in Vue — check that it does.
 - **Runs per case:** 3 by default, because outputs vary between runs; each grader's score is its pass rate, compared with a threshold (default 67%).
-- **Code graders (deterministic):** `doccheck` passes for every document; the expected project type, main stack decision and rule, toolchain and document set; listed documents are written; ADRs cite requirement IDs; versions are stable, published on the toolchain's registry and either the newest or explained in an ADR; the run reached its stop gate.
+- **Code graders (deterministic):** `doccheck` passes for every document; the expected project type, toolchain and document set; the main decision among the case's acceptable choices, never one expected winner; the decision record — at least two candidates compared, every criterion tied to a requirement ID or a team preference, every hard constraint honoured, the preferences used quoted, an ADR for each hard-to-reverse layer and none for the others; listed documents are written; ADRs cite requirement IDs; versions are stable, published on the toolchain's registry and either the newest or explained in an ADR; the run reached its stop gate.
 - **Model judges (one pass / fail question each, 3 votes, majority wins):** invented facts in the PRD; interview questions the input already answered. Earlier results can be re-graded without new runs (`--regrade`), so grader changes cost only the judge calls.
 - **Why a custom runner, not `claude plugin eval`:** at Claude Code 2.1.325 `claude plugin eval` runs a single prompt and has no script or exit-code grader, while KeelWright needs several turns (interview answers, gate approvals) and deterministic graders. A no-plugin baseline arm through `claude plugin eval` can be added later.
 
@@ -794,7 +889,8 @@ Examples from building the steps:
 | **1 — MVP** | The complete `/kickoff` pipeline (5.1): all steps, review gates and the state file (5.1.2); every project type (4.4) with stack recommendation (4.5) and live version resolution (4.6); the full document catalog (6.0); research step with stack packs, shipping the default web stack and Astro first (5.4); scaffold (5.5); generator with CLAUDE.md, rules, skills, hooks, CONTRIBUTING.md and the three subagents (5.3); optional Jira / Confluence output. Run metrics and the evaluation suite (8.2–8.4). Validated by a run on one real project (8.1). |
 | **2** | `/adopt` create mode. |
 | **3** | The doctor (7.0) with the security audit (7.7); the threat model and the generated `security-reviewer` (5.3); `/start` (5.0) with audit mode (7.4) as its route for projects with a Claude setup; profiles (5.7). |
-| **4** | Visual app on top of the plugin engine (headless Claude Code / Agent SDK); the doctor's history is its first view. |
+| **4** | Choosing instead of defaulting: no default stack — every layer chosen from researched decision packs, weighed against the requirements, the constraints and the team's preferences, with one ADR per hard-to-reverse decision (4.1, 4.3, 4.8); scaffolding from the stack packs (5.5); the desktop project type and the `go`, `dotnet` and `jvm` toolchains (4.4); role skills, the project manager's first (5.8). |
+| **5** | Visual app on top of the plugin engine (headless Claude Code / Agent SDK); the doctor's history is its first view. |
 
 **Phase 1 build order**
 
@@ -833,9 +929,29 @@ Examples from building the steps:
 6. Profiles: `/keelwright:profile`, role-tagged questions, working sets at gates, in the report and in the doctor; pm-skills offered to the PM profile. Built: `scripts/profile.mjs`, `commands/profile.md`, `STATE markers --role`, and the profile sections of `/kickoff`, `/adopt`, `/doctor`.
 7. Evaluation cases for routing, the doctor (planted drift), role-tagged questions and security: a fixture repository with planted vulnerabilities (an injectable query, a table without RLS, a hard-coded key in history, a dependency with a known advisory, a route missing its role check), graded on each one found, no finding citing missing code, and the threat model naming the planted surface; a run on a real repository with a Claude setup. Built: the six cases (`start-notes`, `start-code`, `doctor-drift`, `pm-kickoff-booking`, `adopt-security-shop`, `security-shop-deep`), the `security-shop` fixture with a scripted history, the runner's `command` and `deep` modes and per-run profile folder, and eight graders (`evals/README.md`); the `doctor-drift` fixture found that a rule scoped to a deleted folder went unnoticed, now a `generatecheck` rule. First run (2026-11-20, one run each, $10.79): all six pass after three grader fixes; audit mode on a copy of a real kickoff project (the skier portfolio) cost $0.35, found the four expected fixes and changed nothing before approval.
 
+**Phase 4 build order** (choosing instead of defaulting, desktop apps, role skills)
+
+1. The design in this specification (2026-12-20).
+2. Decision packs: `templates/decision-pack.md`, `steps/research-decision.md`, their validation in `scripts/packs.mjs` (every candidate rated on every criterion with a source, an official source per candidate, no ranking), the cache in `~/.keelwright/decision-packs/`, and `scripts/research-pack.mjs --decision`.
+3. Maturity signals: `scripts/signals.mjs` for the registries `scripts/versions.mjs` already reads, plus GitHub; network injectable, tests offline.
+4. Team preferences and client constraints: `team.json` with `/keelwright:profile team` and the profile's `teamFile`; a section in the client brief for the client's requirements on technology.
+5. Choosing without defaults: `reference/<type>-stack.md` rewritten as deciding questions, layers and pack ids, with their guard rules moved into the decision packs; `steps/architecture.md` following 4.3; the `stack` state (`primary` without `rule`, `layers` with what was compared and why, `preferences`) in `scripts/lib/state.mjs` with tests; a `doccheck` for the Stack table and the ADR set (an ADR for each hard-to-reverse layer, none for the rest).
+6. Scaffolding from the packs: the Scaffold section in the stack-pack template and its validation; `reference/web-scaffold.md` reduced to the contract; `scaffoldcheck`, `preflight`, `toolchains` and `generatecheck` reading the chosen tools from the state instead of assuming them; the `other` fallback; the shipped stack packs re-researched with their Scaffold sections.
+7. Research and ship the decision packs for the candidate list (4.5): web first, then AI, mobile, library / CLI, game, desktop and the services. It costs money: each pack is researched under a cost limit, and the cost is recorded in `evals/runs/`.
+8. Desktop apps: `desktop` in `scripts/lib/pipeline.mjs`, `reference/desktop-stack.md`, the screen flow and release checklist for desktop, the security framework edition (7.7), and the scaffold for the toolchains it uses.
+9. The `go`, `dotnet` and `jvm` toolchains: `scripts/lib/toolchains.mjs` and `reference/toolchains.md`, version resolution in `scripts/versions.mjs`, and `analyse` support so `/adopt` takes such projects too.
+10. Role skills for the project manager: `role-packs/pm.md`, `scripts/roles.mjs`, the seven skills, `templates/pm/`, the working set and the offers; pm-skills offered for discovery and strategy only. Then the `acceptance-reviewer` in `generate`, `implement-story` and `generatecheck`.
+11. Evals: the existing web cases graded on acceptable choices and the decision record instead of one expected framework; new cases — a client that requires Azure and .NET, a team that works in Vue, a desktop app, a Go command-line tool — and the PM skills on the `pm-kickoff-booking` output.
+12. Real runs, recorded in `evals/runs/`: a kickoff where the Phase 1–3 default would have been the wrong choice, and a project manager using the role skills on a real project for two weeks.
+13. The business analyst's, account manager's and designer's role skills (5.8), each with its role pack.
+
 ## 10. Open questions
 
-- **Static analysis** — Semgrep as an optional tool (7.7), or also offered as a gap for projects without one; its community rules' licence allows local use, to be confirmed for anything hosted (Phase 4).
+- **Static analysis** — Semgrep as an optional tool (7.7), or also offered as a gap for projects without one; its community rules' licence allows local use, to be confirmed for anything hosted (Phase 5).
 - **Security findings at gates** — whether an open critical finding should block `/kickoff publish` or only be shown.
+- **Sharing team preferences** (4.3) — a file in a shared repository (`teamFile`, built first) or a setting the organisation pushes with the plugin through managed settings.
+- **Cost of the decision packs** (4.8) — researching the whole candidate list and refreshing it every 90 days; whether refreshes should be staggered, or a pack refreshed only when a project needs it.
+- **Toolchains after `go`, `dotnet` and `jvm`** — PHP, Ruby and Elixir stay `other` (a setup document, 5.5) until a real project needs one.
+- **Role outputs in Confluence** — whether `publish` (5.6) includes `docs/pm/`.
 
 Name decided: **KeelWright** — a wright is a builder; a keel is what keeps a vessel stable and on course.
