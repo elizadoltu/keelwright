@@ -10,7 +10,7 @@ Claude Code plugin that bootstraps new projects (`/kickoff`) and brings existing
 - `scripts/state.mjs` + `scripts/lib/` — state CLI; `scripts/lib/pipeline.mjs` is the single definition of both pipelines (steps, order, gates — `/kickoff` and `/adopt`), project types, toolchains and document keys
 - `templates/` — document templates; generated documents keep their structure and IDs
 - `reference/` — runtime copies of spec rules the steps need (`<type>-stack.md` per project type, `toolchains.md`, `web-scaffold.md`, catalog, `security.md` with the framework editions — `FRAMEWORK_EDITIONS` in `scripts/lib/doccheck.mjs` is its code twin); **keep them in sync with the spec**
-- `scripts/versions.mjs` (live version resolution), `scripts/doccheck.mjs` (mechanical document checks) and `scripts/packs.mjs` (stack packs: plan, install, validate, save) — used by steps
+- `scripts/versions.mjs` (live version resolution), `scripts/doccheck.mjs` (mechanical document checks), `scripts/packs.mjs` (stack and decision packs: plan, install, validate, save) and `scripts/signals.mjs` + `scripts/lib/signals.mjs` (maturity signals for a decision's candidates from the registries, GitHub and status pages; network injectable, tests offline) — used by steps
 - `scripts/lib/toolchains.mjs` — what each toolchain uses (task runner, lockfiles, hooks, ignores, hook commands); preflight, scaffoldcheck and generatecheck read it, and `reference/toolchains.md` is its prose twin — change both together
 - `scripts/preflight.mjs`, `scripts/scaffoldcheck.mjs`, `scripts/tokens-to-css.mjs` (+ `scripts/lib/tokens.mjs`, which must stay import-free because the scaffold copies it into projects) — used by the scaffold step
 - `templates/claude/` — templates for the generated Claude setup; `templates/claude/hooks/*.mjs` are copied into projects unchanged, so they must stay dependency-free and tested (`tests/hooks.test.mjs`)
@@ -23,6 +23,7 @@ Claude Code plugin that bootstraps new projects (`/kickoff`) and brings existing
 - `scripts/lib/security.mjs` — the security audit's mechanical checks (spec 7.7), the doctor's application-security area: locked packages from every lockfile → OSV.dev, gitleaks over history, RLS in migrations, safety nets, optional Semgrep, accepted risks. Its record goes to `.keelwright/security/`, which git-ignores itself; finding details must never reach `doctor.md`. Network and tools are injectable — tests stay offline
 - `scripts/publish.mjs` + `scripts/lib/publish.mjs` — plans the `publish` step from the documents and `.keelwright/publish.json`; the step itself calls the Atlassian MCP tools
 - `stack-packs/` — shipped stack packs, produced with `scripts/research-pack.mjs` (costs money); `shipped.json` lists them
+- `decision-packs/` + `scripts/lib/decisions.mjs` — decision packs (spec 4.8): the researched candidates for one decision each, which never name a winner. `shipped.json` lists the decisions and the candidates their research starts from; the candidate table in spec 4.5 is its prose twin (`tests/decisions.test.mjs` keeps them in sync). `packs.mjs` handles them with `--decision`; produced with `research-pack.mjs --decision` (costs money)
 
 ## Rules
 

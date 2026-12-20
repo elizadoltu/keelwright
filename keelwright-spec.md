@@ -184,32 +184,44 @@ Every type has one **main decision**, made first because the other layers depend
 
 Each type's rules (`reference/<type>-stack.md`) keep its **deciding questions** — e.g. for a mobile app: which platforms, which platform-only features, the team's languages, offline use — the layers that usually apply, its conventions, documents, version specs and pack ids. They have no ordered candidate list and no defaults: the candidates, and when each fits, are in the decision packs.
 
-**Candidates researched.** The first decision packs cover the list below (decided 2026-12-20). The research checks each candidate and may add or drop some; a pack is about the decision, so a candidate missing from the list can still be compared when a project needs it.
+**Candidates researched.** The first decision packs cover the list below (decided 2026-12-20; `decision-packs/shipped.json` is its machine-readable copy). Each pack holds real alternatives for one decision, so the list is split finely: unit and end-to-end testing, a styling system and a component library, a runtime and a package manager are separate decisions. The research checks each candidate and may add or leave some out; a pack is about the decision, so a candidate missing from the list can still be compared when a project needs it. Tools used alongside the others rather than instead of them (Storybook, MSW) get stack packs when a project adds them, not a decision pack.
 
-| Decision pack | Candidates |
-|---|---|
-| `web-framework` | TanStack Start, Next.js, React Router (framework mode), Astro, SvelteKit, Nuxt, SolidStart, Angular, Qwik; static site generators: Eleventy, Hugo |
-| `backend` | Express, Fastify, Hono, NestJS; FastAPI, Django; Laravel; Rails; Spring Boot (Kotlin); ASP.NET Core; Go (standard library, chi, Echo); Phoenix |
-| `runtime` | Node.js, Bun, Deno; npm, pnpm; Turborepo, Nx |
-| `database` | PostgreSQL (Supabase, Neon, a cloud's managed PostgreSQL, self-hosted), SQLite / libSQL (Turso, Cloudflare D1), MySQL (PlanetScale), MongoDB, Convex, Firebase |
-| `data-access` | Drizzle, Prisma, Kysely, SQLAlchemy / SQLModel, the Supabase client, plain SQL |
-| `auth` | Supabase Auth, Better Auth, Auth.js, Clerk, WorkOS, Keycloak, Microsoft Entra ID, Amazon Cognito, the company's own OIDC provider |
-| `cms` | Content in the repository (Markdown / MDX), Payload, Sanity, Strapi, Directus, Contentful |
-| `hosting` | Vercel, Netlify, Cloudflare, Fly.io, Railway, Render, AWS (Amplify, Lambda with SST, ECS), Azure (Static Web Apps, App Service, Container Apps), Google Cloud Run, self-hosted (Coolify, Kamal) |
-| `ci` | GitHub Actions, GitLab CI, Bitbucket Pipelines, Azure DevOps; Dependabot, Renovate |
-| `styling` | Tailwind CSS, CSS Modules, Panda CSS, UnoCSS, plain CSS with custom properties; component libraries: shadcn/ui, Radix, React Aria, Mantine, MUI |
-| `testing` | Vitest, Jest, Bun's test runner; Playwright, Cypress; Storybook; MSW |
-| `code-quality` | ESLint with Prettier, Biome, oxlint; Husky, lefthook, the pre-commit framework |
-| `mobile-framework` | Expo (React Native), Flutter, SwiftUI / Jetpack Compose, Kotlin Multiplatform with Compose Multiplatform, Capacitor / Ionic, a PWA; backends: Supabase, Firebase, Appwrite; end-to-end: Maestro, Detox |
-| `desktop-framework` | Electron, Tauri, .NET MAUI, Avalonia, Flutter, Wails, native (SwiftUI for macOS, WinUI) |
-| `game-engine` | Godot, Unity, Unreal, Phaser, Defold, Bevy, three.js, Babylon.js, PlayCanvas, MonoGame |
-| `llm-provider` | Anthropic, OpenAI, Google, Mistral; open-weight models through Amazon Bedrock, Google Vertex AI, Azure AI Foundry, vLLM or Ollama |
-| `agent-framework` | The provider's SDK alone, Claude Agent SDK, OpenAI Agents SDK, LangGraph, Pydantic AI, Mastra, Vercel AI SDK, LlamaIndex |
-| `vector-store` | pgvector, Qdrant, Weaviate, Pinecone, LanceDB, turbopuffer |
-| `ai-evals` | promptfoo, Inspect, DeepEval, Braintrust, Langfuse, Arize Phoenix, LangSmith; plain tests |
-| `library-language` | TypeScript, Python, Rust, Go, Kotlin / JVM, .NET, Dart, Swift; Bun and Deno single-file executables for CLIs |
-| `api-contract` | OpenAPI, TypeSpec, GraphQL, gRPC |
-| `email`, `payments`, `search`, `jobs`, `observability`, `file-storage` | Resend, Postmark, Amazon SES · Stripe, Paddle · PostgreSQL full-text search, Meilisearch, Typesense, Algolia · Inngest, Trigger.dev, BullMQ, Temporal · Sentry, PostHog · Amazon S3, Cloudflare R2, Supabase Storage |
+| Decision pack | Decides | Candidates |
+|---|---|---|
+| `web-framework` | Web framework | TanStack Start, Next.js, React Router (framework mode), Astro, SvelteKit, Nuxt, SolidStart, Angular, Qwik, Eleventy, Hugo |
+| `backend` | Backend / API framework | Express, Fastify, Hono, NestJS, FastAPI, Django, Laravel, Rails, Spring Boot (Kotlin), ASP.NET Core, Go (standard library, chi, Echo), Phoenix |
+| `runtime` | JavaScript runtime | Node.js, Bun, Deno |
+| `package-manager` | JavaScript package manager | npm, pnpm |
+| `monorepo` | Monorepo tool | Package-manager workspaces alone, Turborepo, Nx |
+| `database` | Database and where it is hosted | PostgreSQL on Supabase, PostgreSQL on Neon, A cloud's managed PostgreSQL, Self-hosted PostgreSQL, SQLite / libSQL on Turso, Cloudflare D1, MySQL on PlanetScale, MongoDB, Convex, Firebase, Appwrite |
+| `data-access` | Data access (ORM or query builder) | Drizzle, Prisma, Kysely, SQLAlchemy / SQLModel, The Supabase client, Plain SQL |
+| `auth` | Auth and identity | Supabase Auth, Better Auth, Auth.js, Clerk, WorkOS, Keycloak, Microsoft Entra ID, Amazon Cognito, The company's own OIDC provider |
+| `cms` | Content management | Content in the repository (Markdown / MDX), Payload, Sanity, Strapi, Directus, Contentful |
+| `hosting` | Hosting and deploy target | Vercel, Netlify, Cloudflare, Fly.io, Railway, Render, AWS (Amplify, Lambda with SST, ECS), Azure (Static Web Apps, App Service, Container Apps), Google Cloud Run, Self-hosted (Coolify, Kamal) |
+| `ci` | CI service | GitHub Actions, GitLab CI, Bitbucket Pipelines, Azure DevOps |
+| `dependency-updates` | Automated dependency updates | Dependabot, Renovate |
+| `styling` | Styling system | Tailwind CSS, CSS Modules, Panda CSS, UnoCSS, Plain CSS with custom properties |
+| `ui-components` | UI component library | shadcn/ui, Radix, React Aria, Mantine, MUI |
+| `unit-testing` | Unit test runner | Vitest, Jest, Bun's test runner |
+| `e2e-testing` | End-to-end testing | Playwright, Cypress, Maestro, Detox |
+| `lint-format` | Linter and formatter | ESLint with Prettier, Biome, oxlint |
+| `hook-manager` | Git hook manager | Husky, lefthook, The pre-commit framework |
+| `mobile-framework` | Mobile app framework | Expo (React Native), Flutter, Native (SwiftUI / Jetpack Compose), Kotlin Multiplatform with Compose Multiplatform, Capacitor / Ionic, A PWA |
+| `desktop-framework` | Desktop app framework | Electron, Tauri, .NET MAUI, Avalonia, Flutter, Wails, Native (SwiftUI for macOS, WinUI) |
+| `game-engine` | Game engine | Godot, Unity, Unreal, Phaser, Defold, Bevy, three.js, Babylon.js, PlayCanvas, MonoGame |
+| `llm-provider` | Model provider | Anthropic, OpenAI, Google, Mistral, Open-weight models on Amazon Bedrock, Open-weight models on Google Vertex AI, Open-weight models on Azure AI Foundry, Self-hosted open-weight models (vLLM, Ollama) |
+| `agent-framework` | Agent framework | The provider's SDK alone, Claude Agent SDK, OpenAI Agents SDK, LangGraph, Pydantic AI, Mastra, Vercel AI SDK, LlamaIndex |
+| `vector-store` | Vector store | pgvector, Qdrant, Weaviate, Pinecone, LanceDB, turbopuffer |
+| `ai-evals` | AI eval framework | promptfoo, Inspect, DeepEval, Braintrust, Plain tests |
+| `llm-tracing` | Tracing of model calls | Langfuse, Arize Phoenix, LangSmith, Braintrust, OpenTelemetry with the GenAI conventions and the project's own logs |
+| `library-language` | Language and distribution for a library or CLI | TypeScript (npm), Python (PyPI), Rust (crates.io), Go, Kotlin / JVM (Maven Central), .NET (NuGet), Dart (pub.dev), Swift (Swift Package Manager), Bun or Deno single-file executables |
+| `api-contract` | API contract | OpenAPI, TypeSpec, GraphQL, gRPC |
+| `email` | Transactional email | Resend, Postmark, Amazon SES |
+| `payments` | Payments | Stripe, Paddle |
+| `search` | Search | PostgreSQL full-text search, Meilisearch, Typesense, Algolia |
+| `jobs` | Background jobs | Inngest, Trigger.dev, BullMQ, Temporal |
+| `observability` | Error tracking and product analytics | Sentry, PostHog |
+| `file-storage` | File storage | Amazon S3, Cloudflare R2, Supabase Storage |
 
 ### 4.6 Version policy: latest stable
 
@@ -236,12 +248,20 @@ One rule holds whatever the framework: **public client-rendered routes** use rea
 
 A decision pack describes the candidates for one decision — what each can do, when it fits, what rules it out — so a project can choose without a default. It is research, produced and checked like a stack pack (5.4).
 
-- **One per decision** (4.5), `<id>.md`: front matter (`id`, `decision`, `candidates`, `researchedAt`, `status`); the decision's **criteria** (what to compare on, e.g. rendering per route, hosting portability, ecosystem, licence, cost model, team fit); per candidate what it is, its rating on each criterion, when it fits, its deal-breakers, its licence and cost model (from its pricing page, dated), its toolchain, the stack packs it needs and whether KeelWright scaffolds it; the **guard rules** — facts that change a choice; and a **Sources** table with each source's kind. Template: `templates/decision-pack.md`; procedure: `steps/research-decision.md`.
-- **Never a winner.** A pack describes; it never recommends a candidate in general. The recommendation is made per project (4.3), so a pack can't become a default by another name; the validator rejects ranking.
-- **Sources** as for stack packs: official documentation, release notes and pricing pages first, then maintainers' setups, reference projects, and community comparisons only to fill a gap, never alone. Every candidate has at least one official source; a claim about a candidate never rests only on a competitor's material.
-- **Maturity signals, measured.** `scripts/signals.mjs` reads the registries and GitHub — free, and the same every time: the latest version and its date, the releases in the last 12 months, downloads and their trend, the licence, and how many people committed in the last 12 months. A hosted service without a package gets its pricing page and status history instead. Signals are fetched for the shortlist on every run, never cached in a pack.
-- **Cached and refreshed** like stack packs: shipped in the plugin's `decision-packs/` (listed in `decision-packs/shipped.json`), researched packs saved to `~/.keelwright/decision-packs/`, the newer one wins, re-researched after **90 days** or with `--refresh`. A missing or stale pack is researched at the start of `architecture`, after the tech lead is told what it costs.
-- **Checked:** `scripts/packs.mjs validate` — every candidate rated on every criterion with a source, at least one official source per candidate, guard rules with sources, no ranking, the length limit.
+- **One per decision** (4.5), `<id>.md`: front matter (`id`, `decision`, `candidates`, `researchedAt`, `status`); the decision's 3–8 **criteria**, each of a kind — `capability` (rated full, partial or none), `degree` (high, medium or low) or `fact` (a short value, such as a licence or a pricing model); per candidate its **facts** (what it is, its toolchain, the stack packs it needs, its licence, its cost from its pricing page, and the package specs its maturity signals are read from), a **rating on every criterion** with the evidence and its sources, when it **fits** and its **deal-breakers**; the **guard rules** — facts that change a choice; the candidates the research **left out**, with the reason; and a **Sources** table giving each source's kind and the candidate it belongs to. Template: `templates/decision-pack.md`; procedure: `steps/research-decision.md`.
+- **Real alternatives only.** Every candidate in a pack is an alternative to the others for its decision; a tool used alongside them is left out with that reason.
+- **Never a winner.** A pack describes; it never recommends a candidate in general. The recommendation is made per project (4.3), so a pack can't become a default by another name. The validator rejects ranking language ("best choice", "go-to", a score out of 10) and team fit as a criterion, which is weighed per project.
+- **Sources** as for stack packs: official documentation, release notes and pricing pages first, then maintainers' setups, reference projects, and community comparisons only to fill a gap, never alone. Every candidate has at least one official source of its own, and no rating rests only on another candidate's material — the Sources table's Candidate column makes both checkable.
+- **Whether KeelWright scaffolds a candidate** follows from its toolchain (5.5): `packs.mjs candidates <id>` reports it. It is never written into the pack, so it changes when KeelWright adds a toolchain.
+- **Maturity signals, measured.** `scripts/signals.mjs` measures each candidate from the specs in its pack's Signals fact. It is free and read-only, and gives the same answer on any run on the same day:
+  - **a package** (`npm:`, `pypi:`, `crates:`, `pub:`): the latest stable version and its date, the first release, stable releases in the last 12 months, downloads in the last 30 days and their trend (the last 90 days against the 90 before; 45 days on crates.io; no trend on pub.dev; PyPI's from pypistats.org, without mirrors), the licence, and whether it is deprecated;
+  - **its repository** (`github:`): stars, whether it is archived, the licence, the last push, and the people who committed in the last 12 months. For a large project that is a lower bound, since GitHub's statistics list only about the top 500 contributors. Its GitHub releases are counted only when it has no package: a monorepo publishes one GitHub release per sub-package;
+  - **a hosted service's status page** (`status:<host>`, a Statuspage-compatible API): incidents in the last 90 days by impact. A pricing page is prose, so the architecture step re-reads it for a shortlisted service;
+  - `go:`, `nuget:` and `maven:` specs are accepted in packs and measured once KeelWright has those toolchains (Phase 4, build step 9).
+
+  Signals are measured for the shortlist on every run and never cached in a pack. A count that may be incomplete is shown as a lower bound (`91+`). A `GITHUB_TOKEN` or `GH_TOKEN` raises GitHub's limit of 60 requests an hour.
+- **Cached and refreshed** like stack packs: shipped in the plugin's `decision-packs/` (listed in `decision-packs/shipped.json`), researched packs saved to `~/.keelwright/decision-packs/`, the newer one wins, re-researched after **90 days** or with `--refresh`. A missing or stale pack is researched at the start of `architecture`, after the tech lead is told what it costs. The packs a project's decisions used are copied into its `.keelwright/decision-packs/`, so the decisions can be checked later against what was known when they were made.
+- **Checked:** `scripts/packs.mjs validate` — the structure; every candidate rated on every criterion, with a rating its kind allows and a source; no claim on community sources alone; an official source of its own per candidate; no rating resting only on another candidate's material; guard rules naming known candidates; signal specs `signals.mjs` can read; no ranking language; at most 1,000 words plus 400 per candidate. The research also runs `signals.mjs` on its draft (free), so every spec in a shipped pack resolves.
 - **Kept honest by the stack packs:** when a stack pack is researched (5.4), what it found is compared with the decision pack's claims about that candidate; contradictions are reported at gate 3 and fixed in the decision pack.
 
 ## 5. Architecture: one entry point, three routes
@@ -932,14 +952,14 @@ Examples from building the steps:
 **Phase 4 build order** (choosing instead of defaulting, desktop apps, role skills)
 
 1. The design in this specification (2026-12-20).
-2. Decision packs: `templates/decision-pack.md`, `steps/research-decision.md`, their validation in `scripts/packs.mjs` (every candidate rated on every criterion with a source, an official source per candidate, no ranking), the cache in `~/.keelwright/decision-packs/`, and `scripts/research-pack.mjs --decision`.
-3. Maturity signals: `scripts/signals.mjs` for the registries `scripts/versions.mjs` already reads, plus GitHub; network injectable, tests offline.
+2. Decision packs: `templates/decision-pack.md`, `steps/research-decision.md`, their validation in `scripts/packs.mjs` (every candidate rated on every criterion with a source, an official source per candidate, no ranking), the cache in `~/.keelwright/decision-packs/`, and `scripts/research-pack.mjs --decision`. Built: `scripts/lib/decisions.mjs` behind `packs.mjs` (`validate` and `save` for both kinds of pack, `list`, `plan` and `install` with `--decision`, and `candidates`), the template and procedure, `research-pack.mjs --decision`, and `decision-packs/shipped.json` with the 34 decisions to research — the candidate rows of 4.5 split so that each pack holds alternatives only.
+3. Maturity signals: `scripts/signals.mjs` for the registries `scripts/versions.mjs` already reads, plus GitHub; network injectable, tests offline. Built: `scripts/lib/signals.mjs` (npm, PyPI with pypistats.org, crates.io, pub.dev, GitHub, and Statuspage-compatible status pages, which this step added for hosted services) behind `signals.mjs <spec>…` and `signals.mjs --decision <id | file> [<candidate>…]`; decision packs' signal specs validated by the same parser.
 4. Team preferences and client constraints: `team.json` with `/keelwright:profile team` and the profile's `teamFile`; a section in the client brief for the client's requirements on technology.
 5. Choosing without defaults: `reference/<type>-stack.md` rewritten as deciding questions, layers and pack ids, with their guard rules moved into the decision packs; `steps/architecture.md` following 4.3; the `stack` state (`primary` without `rule`, `layers` with what was compared and why, `preferences`) in `scripts/lib/state.mjs` with tests; a `doccheck` for the Stack table and the ADR set (an ADR for each hard-to-reverse layer, none for the rest).
 6. Scaffolding from the packs: the Scaffold section in the stack-pack template and its validation; `reference/web-scaffold.md` reduced to the contract; `scaffoldcheck`, `preflight`, `toolchains` and `generatecheck` reading the chosen tools from the state instead of assuming them; the `other` fallback; the shipped stack packs re-researched with their Scaffold sections.
 7. Research and ship the decision packs for the candidate list (4.5): web first, then AI, mobile, library / CLI, game, desktop and the services. It costs money: each pack is researched under a cost limit, and the cost is recorded in `evals/runs/`.
 8. Desktop apps: `desktop` in `scripts/lib/pipeline.mjs`, `reference/desktop-stack.md`, the screen flow and release checklist for desktop, the security framework edition (7.7), and the scaffold for the toolchains it uses.
-9. The `go`, `dotnet` and `jvm` toolchains: `scripts/lib/toolchains.mjs` and `reference/toolchains.md`, version resolution in `scripts/versions.mjs`, and `analyse` support so `/adopt` takes such projects too.
+9. The `go`, `dotnet` and `jvm` toolchains: `scripts/lib/toolchains.mjs` and `reference/toolchains.md`, version resolution in `scripts/versions.mjs`, maturity signals for `go:`, `nuget:` and `maven:` in `scripts/signals.mjs`, and `analyse` support so `/adopt` takes such projects too.
 10. Role skills for the project manager: `role-packs/pm.md`, `scripts/roles.mjs`, the seven skills, `templates/pm/`, the working set and the offers; pm-skills offered for discovery and strategy only. Then the `acceptance-reviewer` in `generate`, `implement-story` and `generatecheck`.
 11. Evals: the existing web cases graded on acceptable choices and the decision record instead of one expected framework; new cases — a client that requires Azure and .NET, a team that works in Vue, a desktop app, a Go command-line tool — and the PM skills on the `pm-kickoff-booking` output.
 12. Real runs, recorded in `evals/runs/`: a kickoff where the Phase 1–3 default would have been the wrong choice, and a project manager using the role skills on a real project for two weeks.
