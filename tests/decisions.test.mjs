@@ -146,7 +146,7 @@ describe('decision pack validation', () => {
     const blocks = [...candidate('astro', 'Astro', { toolchain: 'deno', signals: 'astro' }), ...candidate('nextjs', 'Next.js', { src: 'S2' })].filter((l) => !l.startsWith('| Cost'));
     const issues = validateDecisionPack(pack({ blocks }));
     assert.ok(issues.includes('candidate astro: toolchain "deno" must be one of node, python, dart, rust, go, dotnet, jvm, godot, editor, other, or —'));
-    assert.ok(issues.includes('candidate astro: signal "astro" must be <registry>:<name> (npm, pypi, crates, pub, go, nuget, maven, github), or —'));
+    assert.ok(issues.includes('candidate astro: signal "astro" must be <source>:<name> (npm, pypi, crates, pub, github, status, go, nuget, maven), or —'));
     assert.ok(issues.includes('candidate astro: fact "Cost" is missing'));
     assert.ok(issues.includes('candidate nextjs: fact "Cost" is missing'));
   });
