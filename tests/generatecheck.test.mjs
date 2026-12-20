@@ -45,6 +45,7 @@ function project(overrides = {}) {
     '.claude/skills/new-adr/SKILL.md': '---\nname: new-adr\ndescription: Record an architecture decision as a new ADR in docs/decisions/.\n---\n\nSteps.\n',
     '.claude/rules/astro.md': '---\npaths: ["src/**/*.astro"]\n---\n\n- Validate action input (ASTRO-08).\n',
     '.claude/settings.json': JSON.stringify({ permissions: { allow: ['Bash(npm run check)'] }, hooks: { PreToolUse: [{ matcher: 'Edit|Write', hooks: [{ type: 'command', command: 'node "$CLAUDE_PROJECT_DIR"/.claude/hooks/guard-files.mjs' }] }] } }),
+    '.claude/hooks/config.json': JSON.stringify({ onEdit: [], check: { run: ['npm', 'run', 'check', '--silent'], requires: 'node_modules', label: 'npm run check' } }),
     '.claude/hooks/guard-files.mjs': '',
     '.keelwright/stack-packs/astro.md': PACK,
     '.keelwright/scaffold.md': '# Scaffold\n\n## Pack rules not applied\n\n| Rule | Why |\n|---|---|\n| ASTRO-13 | No content collections yet |\n',
@@ -125,9 +126,10 @@ describe('generated agent setup check', () => {
     assert.deepEqual(issues(root), ['rules: .claude/rules/astro.md: "description" in front matter is ignored by Claude Code (only paths is read)']);
   });
 
-  test('CONTRIBUTING.md must agree with commitlint', () => {
+  test('CONTRIBUTING.md must say commits follow Conventional Commits, whichever hook manager checks them', () => {
     const root = project({ 'CONTRIBUTING.md': '<!-- keelwright: status=generated -->\n# Contributing\n\nWrite good commit messages.\n' });
-    assert.deepEqual(issues(root), ["contributing: commitlint enforces Conventional Commits but CONTRIBUTING.md doesn't say so"]);
+    assert.deepEqual(issues(root), ["contributing: the commit-msg hook enforces Conventional Commits but CONTRIBUTING.md doesn't say so"]);
+    assert.deepEqual(issues(project({ 'commitlint.config.mjs': null, 'CONTRIBUTING.md': '<!-- keelwright: status=generated -->\n# Contributing\n\nWrite good commit messages.\n' })), ["contributing: the commit-msg hook enforces Conventional Commits but CONTRIBUTING.md doesn't say so"], 'a kickoff project always checks them, e.g. with lefthook');
   });
 });
 
@@ -157,7 +159,7 @@ describe('generated setup for another toolchain', () => {
   test('the hooks need the toolchain config, and the commit-msg hook counts for Conventional Commits', () => {
     const root = python({ '.claude/hooks/config.json': null, 'CONTRIBUTING.md': '<!-- keelwright: status=generated -->\n# Contributing\n\nGood messages.\n' });
     assert.deepEqual(issues(root), [
-      'settings: no .claude/hooks/config.json — without it the hooks run the Node.js defaults, not the python tools (node "<plugin root>/scripts/toolchains.mjs" hook-config python)',
+      'settings: no .claude/hooks/config.json — without it the hooks run tools this project may not have chosen, not its own (node "<plugin root>/scripts/toolchains.mjs" hook-config)',
       "contributing: the commit-msg hook enforces Conventional Commits but CONTRIBUTING.md doesn't say so",
     ]);
   });

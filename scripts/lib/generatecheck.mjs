@@ -148,7 +148,9 @@ export function checkGenerated(root) {
     const text = read(root, f);
     for (const p of placeholders(text)) add('placeholders', `${f}:${p.line}: ${p.issue}`);
     if (allowed) for (const i of adoptCommandIssues(text, allowed)) add('commands', `${f}: ${i}`);
-    else for (const m of text.matchAll(TASK_COMMAND)) {
+    // A toolchain KeelWright doesn't scaffold runs the tech lead's own commands (stack.tasks), which
+    // the generic task-runner check can't judge.
+    else if (toolchain !== 'other') for (const m of text.matchAll(TASK_COMMAND)) {
       if (m[1] !== runner) add('commands', `${f}: "${m[0]}" — this project runs its tasks with ${runner ? `"${runner} <task>"` : 'no task runner'}`);
       else if (!tasks.has(m[2])) add('commands', `${f}: "${m[0]}" — no such ${toolchain === 'node' ? 'script in package.json' : 'task'}`);
     }
@@ -289,10 +291,11 @@ export function checkGenerated(root) {
       if (!/guard-files/.test(commands)) add('settings', 'no PreToolUse guard (accepted ADRs, generated files, secrets)');
     }
   }
-  // Hook config: which formatter, linter and check the hooks run (Node.js projects may rely on the defaults).
+  // Hook config: which formatter, linter and check the hooks run. Without it the hooks fall back to
+  // tools the project may not have chosen, so every project with tasks needs one.
   const hookConfig = read(root, '.claude/hooks/config.json');
   if (hookConfig === null && mode === 'adopt') add('settings', 'no .claude/hooks/config.json — without it the hooks run `npm run check`, not this project\'s tools (node "<plugin root>/scripts/analyse.mjs" --hook-config)');
-  else if (hookConfig === null && toolchain !== 'node' && toolchain !== 'editor') add('settings', `no .claude/hooks/config.json — without it the hooks run the Node.js defaults, not the ${toolchain} tools (node "<plugin root>/scripts/toolchains.mjs" hook-config ${toolchain})`);
+  else if (hookConfig === null && toolchain !== 'editor') add('settings', 'no .claude/hooks/config.json — without it the hooks run tools this project may not have chosen, not its own (node "<plugin root>/scripts/toolchains.mjs" hook-config)');
   if (hookConfig !== null) {
     try {
       const cfg = JSON.parse(hookConfig);
@@ -314,9 +317,11 @@ export function checkGenerated(root) {
   if (!contributing) add('contributing', 'no CONTRIBUTING.md');
   else {
     if (!/^<!-- keelwright:/.test(contributing)) add('contributing', 'CONTRIBUTING.md has no keelwright metadata comment on its first line');
+    // A kickoff project always checks Conventional Commits (spec 4.1), whichever hook manager runs
+    // the check; an adopted one only when its own tools do.
     const conventional = /config-conventional/.test(['commitlint.config.js', 'commitlint.config.mjs', 'commitlint.config.cjs', '.commitlintrc.json'].map((f) => read(root, f) ?? '').join(''));
     const preCommit = /conventional-pre-commit/.test(read(root, '.pre-commit-config.yaml') ?? '');
-    if ((conventional || preCommit) && !/Conventional Commits/i.test(contributing)) add('contributing', `${conventional ? 'commitlint' : 'the commit-msg hook'} enforces Conventional Commits but CONTRIBUTING.md doesn't say so`);
+    if ((mode !== 'adopt' || conventional || preCommit) && !/Conventional Commits/i.test(contributing)) add('contributing', `${mode !== 'adopt' ? 'the commit-msg hook' : conventional ? 'commitlint' : 'the commit-msg hook'} enforces Conventional Commits but CONTRIBUTING.md doesn't say so`);
   }
   return issues;
 }

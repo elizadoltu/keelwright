@@ -3,7 +3,7 @@ id: vitest
 name: Vitest
 packages: [vitest, "@vitest/*"]
 major: 5
-researchedAt: 2026-11-16
+researchedAt: 2026-12-20
 status: draft
 ---
 
@@ -11,208 +11,250 @@ status: draft
 
 ## Summary
 
-Vitest is the Vite-native test runner. It handles unit, integration, type-level and (in Browser Mode) component tests, and it reuses the project's Vite config, plugins and transforms [S15]. This pack covers Vitest 5 (researched against 5.1.0). Vitest 5 was released on 2026-09-03 and focuses on performance: shared Vite servers, a persistent module cache and faster coverage [S2]. It requires Vite >= 6.4.0 and Node.js >= 22.12.0 [S1][S15].
+Vitest is the Vite-native test runner for unit, integration and type tests, and for component tests in a real browser (Browser Mode). It reuses the project's Vite config, plugins and transforms [S4][S5]. This pack covers Vitest 5, researched against 5.1.2, the latest stable release (25 Nov 2026) [S3]. Vitest 5.0 (3 Sep 2026) focused on performance [S2].
 
 ## Project structure
 
-- **Config file.** Vitest reads `vite.config.*` by default. A dedicated `vitest.config.{ts,mts,cts,js,mjs,cjs}` takes precedence, and JSON configs are not supported [S16]. Vitest 5 no longer looks for config files in parent directories, so in monorepo sub-packages either pass `--config` or keep a config in the package itself [S1].
-- **Config helpers.**
-  - Without Vite, import `defineConfig` from `vitest/config`.
-  - If you import `defineConfig` from `vite`, add `/// <reference types="vitest/config" />` at the top of the file.
-  - To layer test settings on top of an existing Vite config, use `mergeConfig` [S16].
-- **Projects.** Use `test.projects` to run different kinds of tests side by side, for example a Node `unit` project and a Browser Mode `component` project [S6].
-  - The old `workspace` option has been deprecated since 3.2 and is replaced by `projects` [S6].
-  - In Vitest 5, inline projects inherit the root config by default (`extends: true`). Set `extends: false` to opt out [S1][S6].
-  - Inline projects also share one Vite server by default (`sharedViteServer`) [S1].
-  - Give every inline project a unique `name`; names are never inherited [S6].
-  - In project files, `defineProject` gives better type safety than `defineConfig` [S6].
-  - Run a single project with `vitest --project unit` [S6].
-- **Test files.**
-  - The default `include` is `['**/*.{test,spec}.?(c|m)[jt]s?(x)']`, resolved from `root` [S8].
-  - Type tests live in `*.test-d.ts` files [S12].
-  - Most projects put each test next to its source (`src/foo.ts` → `src/foo.test.ts`). Tests that cross several modules can go in a top-level `test/` folder. The maintainers' `examples/` directory shows `basic`, `projects`, `typecheck` and `in-source-test` layouts [S20].
-- **Artifacts.** Vitest 5 writes its reports and artifacts under a single `.vitest/` directory [S1]:
-  - attachments go to `.vitest/attachments/`;
-  - blob reports go to `.vitest/blob/`;
-  - the HTML report goes to `.vitest/index.html`.
-
-  Add `.vitest/` to `.gitignore`.
+- **Config.** Vitest looks in `root` for `vitest.config.{ts,mts,cts,js,mjs,cjs}`, then `vite.config.*`. A `vitest.config.*` overrides `vite.config.*` completely, and JSON is not supported [S5]. Import `defineConfig` from `vitest/config`. A `vite.config.*` that imports it from `vite` needs `/// <reference types="vitest/config" />`. Use `mergeConfig` to layer test options on a Vite config [S5].
+- **No parent lookup.** Vitest 5 no longer finds config files in parent directories. In a monorepo package, pass `--config <path>` or keep a config in the package [S1].
+- **Projects.** `test.projects` runs several kinds of tests side by side; entries are globs, config files or inline objects. `workspace` has been deprecated since 3.2 [S20].
+  - Every project needs a unique `name`. Use `defineProject` in project config files, and run one project with `--project` / `-p` [S20][S2].
+  - Inline projects inherit the root config by default (`extends: true`) [S1][S20]. They share the declaring config's Vite server (`sharedViteServer: true`) unless they set Vite-level options [S26].
+  - `coverage`, `reporters` and `attachmentsDir` belong in the root config only [S20].
+- **Test files.** The default `include` is `['**/*.{test,spec}.?(c|m)[jt]s?(x)']`, and the default `exclude` is only `['**/node_modules/**', '**/.git/**']` [S7][S8]. So Playwright `*.spec.ts` files are collected too, unless `include` is narrowed or `exclude` is extended from `configDefaults.exclude` [S8]. Type tests live in `*.test-d.ts` [S23]. The Browser Mode docs split tests by folder (`tests/unit/`, `tests/browser/`) or by suffix [S24]. The maintainers' `examples/` show `basic`, `projects`, `typecheck` and `in-source-test` layouts [S31].
+- **Artifacts.** Vitest 5 writes everything under one `.vitest/` directory: attachments, blob reports (`.vitest/blob/`), the HTML report (`.vitest/index.html`), and JSON and JUnit output. One `.vitest` entry in `.gitignore` covers it [S1][S4]. Coverage goes to `./coverage` (`coverage.reportsDirectory`) [S15].
 
 ## Naming
 
-- **Files.** Test files must contain `.test.` or `.spec.` in their name [S15]. Pick one suffix per repository; `.test.` is what the docs use [S15][S8]. Type tests use `.test-d.ts` [S12]. For a split by project, use a second suffix that the project's `include` matches, such as `*.unit.test.ts` and `*.browser.test.ts` [S6].
-- **Titles.** `-t` / `testNamePattern` now joins suite and test names with `' > '`, for example `-t 'math > adds'` [S1]. Write `describe` titles as the unit under test and `test` titles as the behaviour, so filtered runs read naturally.
-- **Lint rules for titles.** `vitest/valid-title` and `vitest/no-identical-title` are both in the recommended ESLint config [S19].
+- Test files must contain `.test.` or `.spec.` [S4], and type tests end in `.test-d.ts` [S23]. To split projects by file, add a second suffix that each project's `include` matches (`*.unit.test.ts`, `*.browser.test.ts`) [S24].
+- `-t` / `testNamePattern` matches the full name joined with `' > '`, e.g. `-t 'math > adds'` [S1][S21].
+- Project names are unique. A referenced config's nested projects are named like `app (unit)` [S20][S1].
+- `vitest/valid-title` and `vitest/no-identical-title` are in the recommended ESLint config [S28].
 
 ## Testing
 
-- **Imports.** `globals` defaults to `false` "for explicitness" [S17]. Import `test`, `expect`, `vi` and the hooks from `vitest`. Turn on `globals: true` (with `"types": ["vitest/globals"]`) only when a library needs it for automatic cleanup [S17].
+- **Imports.** `globals` defaults to `false` "for explicitness". Import `test`, `expect`, `vi` and hooks from `vitest`. Enable `globals: true` (with `"types": ["vitest/globals"]`) only for a library that relies on it, such as `@testing-library/react` auto-cleanup [S6].
 - **Environments.**
   - Use `node` for logic.
-  - For DOM tests that tolerate simulation, use `happy-dom` or `jsdom`. `happy-dom` is cheaper to create [S3].
-  - For real browser behaviour, use Browser Mode with the `@vitest/browser-playwright` provider. Playwright supports Chromium, Firefox and WebKit and runs in parallel. The default `preview` provider only simulates events, so the docs advise against it even locally [S18].
-  - Component tests use the official `vitest-browser-react`, `-vue`, `-svelte` or `-angular` packages [S18]. In Vitest 5, `render` from the Vue and Svelte packages returns a promise and must be awaited [S1].
-- **Mocking** [S5]:
-  - `vi.mock` is hoisted to the top of the file.
-  - For partial mocks, use `vi.mock(import('./x.js'), factory)` with `importOriginal()`.
-  - Mocks only intercept calls that come from outside the module.
-  - Since Vitest 5, `vi.mock`, `vi.unmock` and `vi.hoisted` inside a nested scope throw. Use `vi.doMock` for scoped mocks [S1].
-  - `clearMocks` now defaults to `true` [S1]. `restoreMocks` still defaults to `false` [S9].
-  - `vi.stubEnv` and `vi.stubGlobal` do not reset unless you enable `unstubEnvs` / `unstubGlobals` [S5].
-  - `vi.useFakeTimers` also fakes `Date`, and in v5 it fakes `Temporal` too. `vi.setSystemTime` does not reset itself, so call `vi.useRealTimers()` [S5][S1].
-  - Vitest 5 adds `vi.when` for per-argument spy behaviour, with `toHaveBeenExhausted` to check that each behaviour was used [S2].
-- **Async assertions.**
-  - Unawaited `resolves`, `rejects` and `toMatchFileSnapshot` now fail the test.
-  - `expect.poll` rejects on timeout and passes an `AbortSignal` [S1].
-  - `toThrow("")` now matches any message [S1].
-  - `toHaveTextContent` is exact. Use `toMatchTextContent` for partial or regex matches [S1].
-- **Type tests.** Write `expectTypeOf` / `assertType` assertions in `*.test-d.ts` files and run them with `vitest --typecheck`. Vitest runs `tsc --noEmit` (or `vue-tsc --noEmit`) behind the scenes [S12].
-- **In-source tests.** You can put tests in an `if (import.meta.vitest)` block of a source file and set `test.includeSource` [S11].
-  - Production builds must define `'import.meta.vitest': 'undefined'` so the bundler strips the tests.
-  - For TypeScript, add `vitest/importMeta` to `compilerOptions.types`.
-  - The docs advise using separate files for component or complex tests [S11].
-- **Focused and skipped tests.** `.only` skips every other test in the file [S7]. `allowOnly` defaults to `!process.env.CI`, so a committed `.only` fails CI [S10].
+  - For a simulated DOM, `happy-dom` (about 90–200 ms per import) is cheaper than `jsdom` (about 200–500 ms) [S16]. Simulated DOMs can give false positives or negatives [S25].
+  - Browser Mode runs tests in a real browser. Use the `@vitest/browser-playwright` provider: the default `preview` provider simulates events and cannot run in CI [S24].
+  - Component tests use `vitest-browser-react`, `-vue`, `-svelte` or `-angular` [S24]. In v5, Vue and Svelte `render` returns a promise, and locators are strict (`browser.locators.exact: true`) [S1].
+- **Mocking.**
+  - `vi.mock` is hoisted above the imports [S18]. For partial mocks, use `vi.mock(import('./x.js'), factory)` and await `importOriginal` [S19].
+  - Mocks only intercept external access. A call inside the same module can't be mocked; the docs recommend refactoring or dependency injection [S19].
+  - `vi.mock`, `vi.unmock` and `vi.hoisted` must be at the top level; nested calls throw in v5. `vi.doMock` / `vi.doUnmock` are not hoisted and may be called anywhere [S1].
+  - `clearMocks` defaults to `true` but clears only call history [S10]. `restoreMocks`, `unstubEnvs` and `unstubGlobals` default to `false` [S9][S11][S12]. Without them, `vi.spyOn`, `vi.stubEnv` and `vi.stubGlobal` leak into later tests [S18].
+  - `vi.useFakeTimers` fakes `Date` and, in v5, `Temporal`. `vi.setSystemTime` does not reset itself, so call `vi.useRealTimers()` [S18][S1].
+  - `vi.when(spy).calledWith(...)` sets per-argument behaviour, checked with `toHaveBeenExhausted` [S2].
+- **Async assertions.** Unawaited `resolves`, `rejects` and `toMatchFileSnapshot` fail the test. `expect.poll` rejects on timeout and passes an `AbortSignal` [S1]. `toThrow('')` matches any message. `toHaveTextContent` is exact; use `toMatchTextContent` for partial matches [S1].
+- **Type tests.** Put `expectTypeOf` / `assertType` in `*.test-d.ts` and run `vitest --typecheck`. Vitest runs `tsc --noEmit` or `vue-tsc --noEmit` [S23].
+- **In-source tests.** Use `if (import.meta.vitest)` blocks with `test.includeSource`. The build must define `'import.meta.vitest': 'undefined'`, and TypeScript needs `"types": ["vitest/importMeta"]`. The docs recommend separate files for components and complex tests [S22].
+- **Focus.** `.only` skips every unmarked test in the file [S21]. `allowOnly` defaults to `!process.env.CI`, so a committed `.only` fails CI [S13].
 
 ## Linting and formatting
 
-- **ESLint plugin.** The maintained plugin is `@vitest/eslint-plugin` and needs ESLint >= 9 [S19]. Apply it with flat config to test files only:
+- **ESLint plugin.** `@vitest/eslint-plugin` needs ESLint 9.0.0 or later. Install it with `npm install @vitest/eslint-plugin --save-dev` and scope it to test files [S28]:
 
   ```js
-  plugins: { vitest },
-  rules: { ...vitest.configs.recommended.rules }
+  import { defineConfig } from 'eslint/config'
+  import vitest from '@vitest/eslint-plugin'
+
+  export default defineConfig({
+    files: ['**/*.test.{ts,tsx}'],
+    plugins: { vitest },
+    rules: { ...vitest.configs.recommended.rules },
+  })
   ```
 
-  The recommended config includes `no-focused-tests`, `no-disabled-tests`, `expect-expect`, `valid-expect`, `no-identical-title`, `valid-title` and `no-standalone-expect` [S19].
-- **Opt-in rules.** `prefer-hooks-in-order`, `require-mock-type-parameters` and `consistent-test-filename` are only in the `all` config. Enable them individually if wanted [S19].
-- **Formatting.** Vitest has no formatter of its own. Format test files with the project's normal formatter.
-- **Custom matchers.** Augment `Matchers<R, T>` in the `vitest` module. Vitest 5 no longer reads `jest.Matchers` [S1].
+- **Recommended rules.** The recommended config includes `no-focused-tests` (auto-fixable), `expect-expect`, `valid-expect`, `valid-title`, `no-identical-title`, `no-standalone-expect`, `no-conditional-expect`, `no-commented-out-tests`, `valid-describe-callback` and `no-import-node-test`. `no-disabled-tests` only warns [S28][S30].
+- **Options.** `valid-expect` does not require `await` unless you set `alwaysAwait: true` [S29]. With type tests, set `settings: { vitest: { typecheck: true } }` so `expect-expect` counts type assertions [S28].
+- **Formatting and matchers.** Vitest has no formatter. Custom matchers augment `Matchers<R, T>` in `vitest`; `jest.Matchers` is no longer read [S1].
 
 ## Security
 
-- **API and UI server** [S13]:
-  - By default it listens only on `localhost`, on port `51204` (or `23315` in Browser Mode).
-  - Anyone who can reach an exposed API with `api.allowWrite` and `api.allowExec` enabled "can run arbitrary code on your machine". When `api.host` is anything other than localhost, Vitest sets both to `false`.
-  - Do not re-enable them on a networked host.
-  - In Vitest 5 the UI requires a token-authenticated URL [S1].
-- **In-source tests.** Without the `define` replacement, test code and test-only imports ship to production [S11].
-- **Coverage ignore hints.** A `-- @preserve` hint can survive into production builds [S4]. Keep ignore hints rare.
-- **Environment stubs.** Leaked `vi.stubEnv` values can make later tests pass against the wrong config. Enable `unstubEnvs` [S5].
+- **API and UI server.** It is off by default (`api: false`). When on, it listens on `localhost`, port `51204` (`23315` in Browser Mode) [S14].
+  - Anyone who reaches an exposed server with `api.allowWrite` and `api.allowExec` on "can run arbitrary code on your machine". For any host other than `localhost` or `127.0.0.1`, Vitest sets both to `false` [S14]. Don't override that.
+  - The v5 UI requires the token URL that Vitest prints [S1].
+- **In-source tests.** They ship to production unless the build defines `import.meta.vitest` as `undefined` [S22].
+- **Coverage hints.** Ignore hints marked `-- @preserve` can end up in production builds [S17].
+- **Environment stubs.** A leaked `vi.stubEnv` lets later tests run against the wrong config. Enable `unstubEnvs` [S11][S18].
 
 ## Performance pitfalls
 
-- **Pools** [S3]:
-  - The default pool is `forks`. `threads` can be faster in large projects. `vmThreads` gives every file a fresh context but cannot turn off isolation.
-  - `isolate: false` with `threads` is the fastest setup, but only when tests don't rely on side effects. Turn isolation off per project rather than globally.
-- **Find faster settings.** Run `vitest doctor`. It times alternative configs (including `isolate: false`) against a passing baseline and recommends one [S3][S14].
-- **Read the summary.** The `Duration` line shows which phase dominates: environment, import, transform, tests or setup [S3].
-- **Caches.** `fsModuleCache` is on by default (it was `experimental.fsModuleCache` before v5). It persists transforms across reruns [S2][S3]. `NODE_COMPILE_CACHE=<dir>` adds Node's compile cache [S3].
-- **Large suites.** Split test files across machines with `--shard` and `--reporter=blob`. On high-core machines, cap workers with `VITEST_MAX_WORKERS` [S3].
-- **Static listing.** Since Vitest 5, `vitest list` parses files statically by default [S14].
+- **Pools.** The default pool is `forks`. `threads` may be faster in larger projects. `vmThreads` cannot turn off isolation [S16].
+- **Isolation.** `isolate: false` (best with `threads`) is fastest only when tests don't share state. Set it per project [S16].
+- **`vitest doctor`.** It reruns the suite under alternative configs (`pool: 'threads'`, `vmThreads`, `isolate: false`, lower `maxWorkers`) and recommends the fastest. It takes several full runs [S15][S16].
+- **Duration line.** It splits time into environment, transform, import, setup, worker and tests [S16].
+- **Caches.** `fsModuleCache` is on by default [S16] and has been stable since 5.0 [S2]. `NODE_COMPILE_CACHE=<dir>` adds Node's compile cache; Vitest turns it off in workers when v8 coverage runs [S16].
+- **Large suites.** Shard by file with `--reporter=blob --shard=1/3`, then merge. On many-core machines, cap workers with `VITEST_MAX_WORKERS` [S16].
+- **Filtering.** `-t` and `.only` filter after loading each file, so pass a file path as well to skip unrelated files [S21]. `vitest list` parses files statically by default [S15].
 
 ## CI/CD and release
 
-- **Run mode.** Bare `vitest` already runs once in CI or on a non-TTY [S14]. Still, use `vitest run` in scripts so the intent is explicit [S14][S15].
-- **Changed files.** Use `vitest related --run <files>` in lint-staged. Use `--changed [since]` for test runs scoped to a PR [S14].
-- **Coverage.**
-  - Install `@vitest/coverage-v8` and set `coverage.provider: 'v8'`. This is the recommended provider unless the runtime is not V8.
-  - Set `coverage.include` (for example `'src/**/*.{ts,tsx}'`) so untested files show 0% [S4].
-  - Since Vitest 5, glob entries in `coverage.thresholds` no longer inherit `perFile`, and `coverage.include` / `exclude` patterns are root-relative [S1].
-- **Sharding** [S3]:
-  - Run each shard with `vitest run --reporter=blob --shard=1/3`.
-  - Merge the shards with `vitest run --merge-reports`.
-  - Set `VITEST_BLOB_LABEL` per environment.
-- **Reporters and artifacts.**
-  - The `json` and `junit` reporters now write files by default; use `stdout: true` to print them instead.
-  - Upload `.vitest/` as the CI artifact [S1].
-  - The HTML reporter's `singleFile: true` option suits CI artifacts [S2].
-- **Type tests.** Add `--typecheck` to the CI run when the repository has `*.test-d.ts` files [S12].
-- **Browser Mode.** Use the Playwright provider in CI. `browser.headless` defaults to true in CI [S18].
+- **Run mode.** Bare `vitest` watches locally and runs once in CI or without a TTY. Scripts use `vitest run`; lint-staged uses `vitest related --run`; `--changed [since]` runs only affected tests [S15].
+- **Coverage.** Install `@vitest/coverage-v8`; `v8` is the default and recommended provider. Set `coverage.include` (e.g. `['src/**/*.{ts,tsx}']`) so files no test imports still appear [S17]. In v5, `coverage.include` / `exclude` are root-relative, and glob thresholds don't inherit `perFile` [S1].
+- **Reporters.**
+  - `json` and `junit` now write files under `.vitest/`; use `stdout: true` to print them instead [S1].
+  - The HTML reporter takes `outputDir`, and `['html', { singleFile: true }]` produces one file [S1][S2].
+  - A `github-actions` reporter is built in [S15].
+- **Sharding.** The docs' GitHub Actions example uses a matrix. It runs `--reporter=blob --shard=${{ matrix.shardIndex }}/${{ matrix.shardTotal }}` with `VITEST_BLOB_LABEL` and uploads `.vitest`. A merge job then runs `npx vitest --merge-reports` [S16].
+- **Type and browser tests.** Add `--typecheck` when type tests exist [S23]. Browser Mode runs headless in CI [S24].
 
 ## Conventions
 
 - **Clean Architecture.**
-  - Tests follow the dependency rule. Entities and use cases are tested in a `node` project with no DOM and no module mocks; their ports are replaced with fakes passed as arguments.
-  - Adapters (HTTP, DB, framework) get integration tests that mock only the outer boundary.
-  - With `test.projects`, each layer can get its own project, such as `domain` (node), `adapters` (node) and `ui` (browser), so dependency leaks show up as failing environment assumptions [S6].
-  - `vi.mock` of a domain module from a domain test is a smell: it means the layer reaches out instead of receiving a port [S5].
+  - Test entities and use cases in a `node` project, without `vi.mock`, passing fakes for their ports. This matches the docs' advice to inject dependencies rather than mock calls within a module [S19].
+  - Adapters get integration tests that mock only the outer boundary.
+  - `test.projects` can give each layer its own project, e.g. `domain` (node) and `ui` (browser) [S20][S24].
 - **Atomic Design.**
-  - Atoms and molecules get Browser Mode component tests next to the component (`Button.tsx` / `Button.test.tsx`), using `vitest-browser-*` [S18].
-  - Organisms and templates get fewer, interaction-level tests.
-  - Pages are left to E2E tools outside Vitest.
-  - Strict locators (`browser.locators.exact` is `true` in v5) reward precise accessible names at the atom level [S1].
+  - Atoms and molecules get Browser Mode component tests next to the component, using `vitest-browser-*` [S24]. Strict locators reward precise accessible names [S1].
+  - Organisms get fewer, interaction-level tests.
+  - Pages belong to an E2E tool, because Browser Mode doesn't replace E2E runners [S25].
 - **Humble Object.**
-  - Keep components, route handlers and CLI entry points thin, and move decisions into plain functions or hooks that are tested in the `node` project. Those tests are the cheapest and fastest [S3].
-  - The humble shell gets one smoke or component test.
-  - In-source tests suit small private helpers, not boundaries [S11].
+  - Keep components, route handlers and CLI entry points thin, and move decisions into plain functions tested in `node`, the cheapest environment [S16]. The humble shell gets one component or smoke test.
+  - Keep in-source tests for small utilities [S22].
 
 ## Version notes
 
-Breaking changes in Vitest 5 [S1]:
+Breaking changes in 5.0 [S1]:
 
-- **Requirements and packaging.**
-  - Vite >= 6.4 and Node >= 22.12 are required.
-  - `vite` is now a required peer dependency; Yarn users must add it explicitly.
-  - `vitest` no longer depends on `@vitest/expect`.
-  - `@vitest/runner` and `@vitest/ws-client` are deprecated.
-- **Config defaults.** `clearMocks: true`; `extends: true` and a shared Vite server for inline projects; `browser.locators.exact: true`.
-- **Removed APIs.**
-  - `test.sequential`, `describe.sequential` and the `sequential` option are removed. Use `concurrent: false`.
-  - Nested `vi.mock` / `vi.hoisted` now throw.
-- **Assertions.** Unawaited async assertions fail. `toHaveTextContent` is exact. Assertion types take `<R, T>`.
-- **Benchmarks.** `bench` is no longer a top-level import; it comes from the test context. `bench.skip`/`only`/`todo`, `benchmark.reporters`, `benchmark.outputFile`, `--compare` and `--outputJson` are removed.
-- **Removed entry points.** `vitest/coverage`, `vitest/reporters`, `vitest/environments`, `vitest/snapshot`, `vitest/runners`, `vitest/suite` and `vitest/mocker` are gone. Use `vitest/node` or the `vitest` exports instead.
-- **Artifacts and reporters.** Artifacts move to `.vitest/`. The HTML reporter option changes from `outputFile` to `outputDir`. Worker and pool IDs start at 1.
-- **Config lookup.** Config files are no longer found in parent directories.
-- **Browser Mode.** `browser.api` and `browser.isolate` are deprecated in favour of the top-level `api` and `isolate`. Automocked modules return `undefined`.
-- **Other packages.** `@vitest/browser-webdriverio` moved to the vitest-community organisation.
-- **Workspace.** The `workspace` option has been deprecated since 3.2 [S6].
+- **Requirements.**
+  - Vite >= 6.4.0 and Node.js >= 22.12.0 [S1][S4]. The 5.1.2 manifest allows Node `^22.12.0 || ^24.0.0 || >=26.0.0` and Vite `^6.4.0 || ^7.0.0 || ^8.0.0` [S33].
+  - `vite` is a required peer dependency, so Yarn users must run `yarn add -D vitest vite` [S1][S4].
+  - `@vitest/coverage-v8` and `@vitest/browser-playwright` peers pin the exact Vitest version [S33].
+- **Packages.** `vitest` no longer depends on `@vitest/expect`. `@vitest/runner` and `@vitest/ws-client` are deprecated, and `@vitest/browser-webdriverio` is now community-maintained [S1]. Istanbul moved to `@vitest/istanbuljs` [S2].
+- **New defaults.** `clearMocks: true`; `extends: true` and a shared Vite server for inline projects; `browser.locators.exact: true`; `Temporal` is faked.
+- **Removed.**
+  - `test.sequential`, `describe.sequential` and the `sequential` option; use `concurrent: false`.
+  - Benchmarks: the top-level `bench` (now a test-context fixture), `bench.skip`/`only`/`todo`, `benchmark.reporters`, `benchmark.outputFile`, `--compare` and `--outputJson`.
+  - Entry points: `vitest/coverage` and `vitest/reporters` (use `vitest/node`); `vitest/environments` and `vitest/snapshot` (use `vitest/runtime`); `vitest/runners` and `vitest/suite` (use `TestRunner`); `vitest/mocker` (use `@vitest/mocker`).
+- **Changed behaviour.**
+  - Nested `vi.mock` throws, and unawaited async assertions fail.
+  - `toThrow` with a string matches a substring, and `toHaveTextContent` is exact. Assertion types take `<R, T>`.
+  - Titles are formatted with `pretty-format`, and worker IDs start at 1.
+  - Artifacts move to `.vitest/`, and the HTML reporter's `outputFile` becomes `outputDir`. Config files are no longer found in parent directories.
+  - `browser.api` moves to the top-level `api`, and `browser.isolate` to `isolate`. Browser automocks return `undefined`.
+  - The UI requires token authentication.
+- **5.1.x** [S3].
+  - 5.1.0 adds `--last-failed`, `--since-last-run` and fake `node:timers`.
+  - 5.1.1 applies `--shard` before the run starts.
+  - 5.1.2 disallows `--changed` with `vitest related`.
+
+## Scaffold
+
+### Generator
+
+None. Vitest is added to an existing project [S4]:
+
+1. Run `npm install -D vitest@5.1.2 @vitest/coverage-v8@5.1.2`. This uses npm's `name@version` form, and the coverage peer must match exactly [S4][S17][S34][S33]. Yarn also needs `vite`: `yarn add -D vitest vite` [S4].
+2. Write `vitest.config.ts`, or a `test` block in `vite.config.ts` with the `vitest/config` reference [S5]:
+
+   ```ts
+   import { defineConfig } from 'vitest/config'
+
+   export default defineConfig({
+     test: {
+       include: ['src/**/*.test.{ts,tsx}'],
+       restoreMocks: true,
+       unstubEnvs: true,
+       unstubGlobals: true,
+       coverage: { provider: 'v8', include: ['src/**/*.{ts,tsx}'] },
+     },
+   })
+   ```
+
+3. Run `npm install @vitest/eslint-plugin --save-dev` and add its recommended rules to the flat config [S28].
+4. Add `.vitest` to `.gitignore` [S1].
+5. Only when components need a real browser, run `npx vitest init browser` [S15][S24].
+
+### Files
+
+| File | Kind | Must contain | Sources |
+|---|---|---|---|
+| `vitest.config.ts` or `vitest.config.mts` or `vitest.config.js` or `vitest.config.mjs` or `vite.config.ts` or `vite.config.mts` | config | `vitest/config` | S5 |
+| `package.json` | config | `vitest run` | S4, S15 |
+| `src/**/*.test.ts` or `src/**/*.test.tsx` or `tests/**/*.test.ts` or `test/**/*.test.ts` | test:unit | `vitest` | S4, S6, S7 |
+| `.gitignore` | other | `.vitest` | S1, S4 |
+| `eslint.config.js` or `eslint.config.mjs` or `eslint.config.ts` | config | `@vitest/eslint-plugin` | S28 |
+
+### Tasks
+
+| Task | Command | Sources |
+|---|---|---|
+| test | `vitest run` | S4, S15 |
+
+### Machine
+
+None. Vitest needs only Node.js (`^22.12.0 || ^24.0.0 || >=26.0.0`) and a package manager [S4][S33]. Browser Mode's browsers install through `npx` [S32].
+
+### On edit
+
+None. Vitest is not a formatter or linter. `@vitest/eslint-plugin` runs through the linter's own On edit command [S28].
+
+### CI
+
+Use a Node.js version the manifest allows [S33]. CI is detected automatically: a committed `.only` fails the run, and Browser Mode runs headless [S13][S24]. Set `VITEST_SKIP_INSTALL_CHECKS=1` so a missing package fails instead of prompting [S5]. Run `vitest run --coverage` and keep `coverage/` [S17][S15]. Upload `.vitest/` as the report artifact; sharded runs merge with `vitest run --merge-reports` [S16][S1]. Browser Mode needs `npx playwright install --with-deps chromium` for the browsers the config uses [S32].
 
 ## Rules
 
 | ID | Rule | Enforce with | Sources |
 |---|---|---|---|
-| VITEST-01 | Name runtime test files `*.test.ts(x)` (matching the default `include`) and type tests `*.test-d.ts`; never rely on other suffixes without updating `include`. | config: vitest `test.include` (default matches `*.test.*` and `*.spec.*`) | S8, S12, S15 |
-| VITEST-02 | Never commit `.only`; keep `allowOnly` at its default `!process.env.CI` so CI fails on focused tests. | lint: @vitest/eslint-plugin vitest/no-focused-tests | S10, S19 |
-| VITEST-03 | Apply `vitest.configs.recommended` from `@vitest/eslint-plugin` (ESLint >= 9 flat config) to all test files. | lint: @vitest/eslint-plugin configs.recommended | S19 |
-| VITEST-04 | Import `test`, `expect`, `vi` and hooks from `vitest`; keep `globals: false` unless a library requires globals. | config: vitest `test.globals: false` | S17 |
-| VITEST-05 | Await every `resolves`, `rejects`, `toMatchFileSnapshot` and `expect.poll` assertion. | lint: @vitest/eslint-plugin vitest/valid-expect | S1, S19 |
-| VITEST-06 | Every test contains at least one assertion. | lint: @vitest/eslint-plugin vitest/expect-expect | S19 |
-| VITEST-07 | Call `vi.mock`, `vi.unmock` and `vi.hoisted` only at module top level; use `vi.doMock` for scoped mocks. | test: vitest run (nested `vi.mock` throws in Vitest 5) | S1, S5 |
-| VITEST-08 | Keep the default `clearMocks: true` and set `restoreMocks: true`, `unstubEnvs: true` and `unstubGlobals: true` so no mock, env or global stub leaks between tests. | config: vitest `test.restoreMocks`, `test.unstubEnvs`, `test.unstubGlobals` | S1, S5, S9 |
-| VITEST-09 | Run coverage with `@vitest/coverage-v8` and set `coverage.include` to the source globs so untested files appear at 0%. | config: vitest `coverage.provider: 'v8'` and `coverage.include` | S4 |
-| VITEST-10 | CI runs tests with `vitest run --coverage`, adding `--typecheck` when `*.test-d.ts` files exist. | ci: vitest run --coverage --typecheck | S4, S12, S14 |
-| VITEST-11 | Use `test.projects` (not `workspace`) to separate environments, give every inline project a unique `name`, and use `defineProject` in project files. | config: vitest `test.projects` | S6 |
-| VITEST-12 | Browser Mode uses the `@vitest/browser-playwright` provider, not the default `preview` provider. | config: vitest `browser.provider` | S18 |
-| VITEST-13 | Projects with in-source tests define `'import.meta.vitest': 'undefined'` in the production build config. | config: vite `define: { 'import.meta.vitest': 'undefined' }` | S11 |
-| VITEST-14 | Never expose the Vitest API/UI server beyond localhost with `api.allowWrite` or `api.allowExec` enabled. | config: vitest `api.host`, `api.allowWrite: false`, `api.allowExec: false` | S13 |
-| VITEST-15 | Do not use APIs removed in Vitest 5: `test.sequential`/`describe.sequential` (use `concurrent: false`), top-level `bench` import, or the `vitest/coverage`, `vitest/reporters`, `vitest/environments`, `vitest/snapshot`, `vitest/runners`, `vitest/suite`, `vitest/mocker` entry points. | types: tsc --noEmit | S1 |
-| VITEST-16 | Custom matchers augment `Matchers<R, T>` in the `vitest` module, not `jest.Matchers`. | types: tsc --noEmit | S1 |
-| VITEST-17 | Shard large suites with `vitest run --reporter=blob --shard=<i>/<n>`, merge them with `vitest run --merge-reports`, and upload `.vitest/` as the CI artifact. | ci: vitest run --reporter=blob --shard / vitest run --merge-reports | S1, S3 |
-| VITEST-18 | Disable isolation (`isolate: false`) only per project, and only after `vitest doctor` shows the suite passes with it. | review | S3, S14 |
-| VITEST-19 | Restore real timers after fake-timer tests (`vi.useRealTimers()` in `afterEach`); `vi.setSystemTime` does not reset automatically. | review | S5 |
-| VITEST-20 | Ignore `.vitest/` (Vitest 5 reports and artifacts) in version control. | review | S1 |
+| VITEST-01 | Name runtime tests `*.test.ts(x)` and type tests `*.test-d.ts`; any other suffix needs a matching `include` or `typecheck.include`. | config: vitest `test.include` | S4, S7, S23 |
+| VITEST-02 | Narrow `test.include` to the unit-test folders (e.g. `['src/**/*.test.{ts,tsx}']`), or extend `exclude` from `configDefaults.exclude`, so Vitest never collects E2E specs. | config: vitest `test.include` | S5, S7, S8 |
+| VITEST-03 | Apply `vitest.configs.recommended.rules` from `@vitest/eslint-plugin` (ESLint 9+ flat config) to every test file. | lint: @vitest/eslint-plugin configs.recommended | S28 |
+| VITEST-04 | Never commit `.only`; keep `allowOnly` at its default `!process.env.CI`. | lint: @vitest/eslint-plugin vitest/no-focused-tests | S13, S21, S28 |
+| VITEST-05 | Every test makes at least one assertion; repositories with type tests set `settings.vitest.typecheck: true`. | lint: @vitest/eslint-plugin vitest/expect-expect | S28 |
+| VITEST-06 | Await every `resolves`, `rejects`, `toMatchFileSnapshot` and `expect.poll` assertion. | lint: @vitest/eslint-plugin vitest/valid-expect with `alwaysAwait: true` | S1, S29 |
+| VITEST-07 | Import `test`, `expect`, `vi` and hooks from `vitest`; keep `globals: false` unless a library requires globals. | config: vitest `test.globals: false` | S6 |
+| VITEST-08 | Call `vi.mock`, `vi.unmock` and `vi.hoisted` only at module top level; use `vi.doMock` for scoped mocks. | test: vitest run (nested calls throw in v5) | S1, S18 |
+| VITEST-09 | Don't try to mock calls inside the same module; inject the dependency instead. | review | S19 |
+| VITEST-10 | Keep `clearMocks: true` and set `restoreMocks: true`, `unstubEnvs: true` and `unstubGlobals: true`. | config: vitest `test.restoreMocks`, `test.unstubEnvs`, `test.unstubGlobals` | S9, S10, S11, S12, S18 |
+| VITEST-11 | Tests that use fake timers or `vi.setSystemTime` call `vi.useRealTimers()` in `afterEach`. | review | S18 |
+| VITEST-12 | Measure coverage with `@vitest/coverage-v8` and a source-glob `coverage.include`; CI runs `vitest run --coverage`, plus `--typecheck` when `*.test-d.ts` files exist. | ci: vitest run --coverage | S17, S23 |
+| VITEST-13 | Separate environments with `test.projects` (not `workspace`); give every project a unique `name` and use `defineProject` in project files. | config: vitest `test.projects` | S20 |
+| VITEST-14 | Browser Mode uses `@vitest/browser-playwright`, never the `preview` provider. | config: vitest `browser.provider: playwright()` | S24, S27 |
+| VITEST-15 | Projects with in-source tests define `'import.meta.vitest': 'undefined'` in the production build. | config: vite `define` | S22 |
+| VITEST-16 | Never expose the API or UI server beyond localhost with `api.allowWrite` or `api.allowExec` on. | config: vitest `api.allowWrite: false`, `api.allowExec: false` | S14 |
+| VITEST-17 | Don't use APIs removed in v5: `test.sequential`/`describe.sequential` (use `concurrent: false`), a top-level `bench` import, or the `vitest/coverage`, `vitest/reporters`, `vitest/environments`, `vitest/snapshot`, `vitest/runners`, `vitest/suite` and `vitest/mocker` entry points. | types: tsc --noEmit | S1 |
+| VITEST-18 | Custom matchers augment `Matchers<R, T>` in the `vitest` module, not `jest.Matchers`. | types: tsc --noEmit | S1 |
+| VITEST-19 | Ignore `.vitest/` in git and upload it as the CI artifact; shard with `--reporter=blob --shard=<i>/<n>` and merge with `--merge-reports`. | config: .gitignore `.vitest` | S1, S16 |
+| VITEST-20 | Turn off isolation (`isolate: false`) only per project, after `vitest doctor` shows the suite passes and runs faster that way. | review | S15, S16 |
 
 ## Sources
 
 | ID | Kind | Title | URL |
 |---|---|---|---|
-| S1 | official | Migration Guide (Migrating to Vitest 5.0) | https://vitest.dev/guide/migration |
-| S2 | official | Vitest 5 is out (release blog) | https://vitest.dev/blog/vitest-5 |
-| S3 | official | Improving Performance | https://vitest.dev/guide/improving-performance |
-| S4 | official | Coverage | https://vitest.dev/guide/coverage |
-| S5 | official | Mocking | https://vitest.dev/guide/mocking |
-| S6 | official | Test Projects | https://vitest.dev/guide/projects |
-| S7 | official | Test Filtering | https://vitest.dev/guide/filtering |
-| S8 | official | Config: include | https://vitest.dev/config/include |
+| S1 | official | Migration Guide: Migrating to Vitest 5.0 | https://vitest.dev/guide/migration |
+| S2 | official | Vitest 5.0 is out! | https://vitest.dev/blog/vitest-5 |
+| S3 | official | Releases · vitest-dev/vitest | https://github.com/vitest-dev/vitest/releases |
+| S4 | official | Getting Started | https://vitest.dev/guide/ |
+| S5 | official | Configuring Vitest | https://vitest.dev/config/ |
+| S6 | official | Config: globals | https://vitest.dev/config/globals |
+| S7 | official | Config: include | https://vitest.dev/config/include |
+| S8 | official | Config: exclude | https://vitest.dev/config/exclude |
 | S9 | official | Config: restoreMocks | https://vitest.dev/config/restoremocks |
-| S10 | official | Config: allowOnly | https://vitest.dev/config/allowonly |
-| S11 | official | In-Source Testing | https://vitest.dev/guide/in-source |
-| S12 | official | Testing Types | https://vitest.dev/guide/testing-types |
-| S13 | official | Config: api | https://vitest.dev/config/api |
-| S14 | official | Command Line Interface | https://vitest.dev/guide/cli |
-| S15 | official | Getting Started | https://vitest.dev/guide/ |
-| S16 | official | Configuring Vitest | https://vitest.dev/config/ |
-| S17 | official | Config: globals | https://vitest.dev/config/globals |
-| S18 | official | Browser Mode | https://vitest.dev/guide/browser/ |
-| S19 | maintainer | @vitest/eslint-plugin (vitest-dev/eslint-plugin-vitest) | https://github.com/vitest-dev/eslint-plugin-vitest |
-| S20 | maintainer | vitest-dev/vitest examples | https://github.com/vitest-dev/vitest/tree/main/examples |
+| S10 | official | Config: clearMocks | https://vitest.dev/config/clearmocks |
+| S11 | official | Config: unstubEnvs | https://vitest.dev/config/unstubenvs |
+| S12 | official | Config: unstubGlobals | https://vitest.dev/config/unstubglobals |
+| S13 | official | Config: allowOnly | https://vitest.dev/config/allowonly |
+| S14 | official | Config: api | https://vitest.dev/config/api |
+| S15 | official | Command Line Interface | https://vitest.dev/guide/cli |
+| S16 | official | Improving Performance | https://vitest.dev/guide/improving-performance |
+| S17 | official | Coverage | https://vitest.dev/guide/coverage |
+| S18 | official | Mocking | https://vitest.dev/guide/mocking |
+| S19 | official | Mocking Modules | https://vitest.dev/guide/mocking/modules |
+| S20 | official | Test Projects | https://vitest.dev/guide/projects |
+| S21 | official | Test Filtering | https://vitest.dev/guide/filtering |
+| S22 | official | In-Source Testing | https://vitest.dev/guide/in-source |
+| S23 | official | Testing Types | https://vitest.dev/guide/testing-types |
+| S24 | official | Browser Mode | https://vitest.dev/guide/browser/ |
+| S25 | official | Why Browser Mode | https://vitest.dev/guide/browser/why |
+| S26 | official | Config: sharedViteServer | https://vitest.dev/config/sharedviteserver |
+| S27 | official | Config: Playwright provider | https://vitest.dev/config/browser/playwright |
+| S28 | maintainer | @vitest/eslint-plugin README | https://github.com/vitest-dev/eslint-plugin-vitest |
+| S29 | maintainer | @vitest/eslint-plugin rule: valid-expect | https://github.com/vitest-dev/eslint-plugin-vitest/blob/main/docs/rules/valid-expect.md |
+| S30 | maintainer | @vitest/eslint-plugin rule: no-disabled-tests | https://github.com/vitest-dev/eslint-plugin-vitest/blob/main/docs/rules/no-disabled-tests.md |
+| S31 | maintainer | vitest-dev/vitest examples | https://github.com/vitest-dev/vitest/tree/main/examples |
+| S32 | maintainer | Playwright: Browsers | https://playwright.dev/docs/browsers |
+| S33 | official | npm registry manifest: vitest 5.1.2 | https://registry.npmjs.org/vitest/5.1.2 |
+| S34 | official | npm CLI docs: npm install | https://raw.githubusercontent.com/npm/cli/latest/docs/lib/content/commands/npm-install.md |

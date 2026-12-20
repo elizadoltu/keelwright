@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSy
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { markerTag } from './profile.mjs';
 import * as Scope from './scope.mjs';
+import { TASKS } from './toolchains.mjs';
 import {
   DOCUMENT_KEYS,
   MODES,
@@ -343,6 +344,15 @@ function checkStackPatch(patch) {
     for (const [id, c] of Object.entries(patch.layers)) {
       if (!/^[a-z0-9][a-z0-9-]*$/.test(id)) fail(`layer "${id}" must be a decision id (lowercase, dashes), e.g. hosting`);
       checkChoice(`layers.${id}`, c, { layer: true });
+    }
+  }
+  // The task contract's commands for a toolchain KeelWright doesn't scaffold (spec 5.5), given by the
+  // tech lead: { "lint": "golangci-lint run", "check": "…" }.
+  if ('tasks' in patch) {
+    if (!isObj(patch.tasks)) fail('tasks must be an object: { "<task of the contract>": "<command>" }');
+    for (const [task, command] of Object.entries(patch.tasks)) {
+      if (!TASKS.includes(task)) fail(`tasks.${task}: not a task of the contract (${TASKS.join(', ')})`);
+      if (!isText(command)) fail(`tasks.${task}: the command must be text`);
     }
   }
   if ('preferences' in patch) {

@@ -49,6 +49,9 @@ function parseArgs(argv) {
   return o;
 }
 
+// Facts found earlier, for the research to verify (stack-packs/shipped.json `notes`).
+const NOTES = JSON.parse(readFileSync(join(ROOT, 'stack-packs/shipped.json'), 'utf8')).notes ?? {};
+
 async function researchOne(pack, o) {
   const primary = pack.packages[0].replace(/\/\*$/, '');
   const resolved = await resolveAll([primary.includes('*') ? pack.packages.find((p) => !p.includes('*')) : primary], { fetchJson: httpFetchJson });
@@ -65,6 +68,7 @@ async function researchOne(pack, o) {
     `- Name: ${pack.name}`,
     `- Packages (primary first): ${pack.packages.join(', ')}`,
     `- Resolved version of ${primary}: ${version} (major ${version.split('.')[0]})`,
+    ...(NOTES[pack.id] ? [`- Known facts to verify: ${NOTES[pack.id]}`] : []),
     `- Template: ${join(ROOT, 'templates/stack-pack.md')}`,
     `- Output file: ${outFile}`,
     `- Today: ${new Date().toISOString().slice(0, 10)}`,

@@ -1,9 +1,9 @@
 ---
 id: playwright
 name: Playwright
-packages: ["@playwright/test", "playwright", "eslint-plugin-playwright"]
+packages: ["@playwright/test"]
 major: 1
-researchedAt: 2026-11-16
+researchedAt: 2026-12-20
 status: draft
 ---
 
@@ -11,134 +11,270 @@ status: draft
 
 ## Summary
 
-Playwright Test (`@playwright/test`) is the end-to-end test runner from the Playwright project. It drives Chromium, Firefox and WebKit through one API and ships its own runner, assertions, fixtures, trace viewer and HTML report [S1][S3]. This pack covers major 1, researched at 1.65. That release bundles Chromium 158, Firefox 159 and WebKit 27.2, and it no longer tests on Node.js 20. Use Node.js 22, 24 or 26 [S2].
+Playwright Test (`@playwright/test`) is the end-to-end test runner from the Playwright project. One API drives Chromium, Firefox and WebKit, and the runner ships with its own assertions, fixtures, trace viewer and HTML report [S1][S3]. This pack covers major 1, researched at 1.66 (resolved 1.66.1). 1.66 bundles Chromium 160, Firefox 162 and WebKit 27.2 [S2]. It needs Node.js 22.x, 24.x or 26.x [S1].
 
 ## Project structure
 
-- `playwright.config.ts` sits at the project root and uses `defineConfig` and `devices` from `@playwright/test`. Runner options (`retries`, `workers`, `forbidOnly`) are top-level. Browser options go under `use` [S3].
-- Tests live in `tests/`, set by `testDir: 'tests'` and resolved relative to the config file [S3]. The maintainers' `examples/todomvc` project uses the same layout: a root `playwright.config.ts`, a `tests/` folder, and a `specs/` folder for the plans written by the test agents [S16].
-- Authentication setup goes in `tests/auth.setup.ts`, matched by a `setup` project (`testMatch: /.*\.setup\.ts/`). Saved browser state goes in `playwright/.auth/user.json`, and that folder is added to `.gitignore` [S4].
-- Page objects go in their own files next to the specs or in a `models/` folder. Each page object is one class per part of the application [S8].
-- Custom fixtures go in one module that exports the extended `test` and re-exports `expect`. Specs import both from that module, not from `@playwright/test` [S9].
-- Visual snapshots are stored next to each spec in a `<spec>-snapshots/` folder and committed to version control [S11].
-- Generated output (`playwright-report/`, `test-results/`) is not committed. CI uploads `playwright-report/` as an artifact [S6].
+- `playwright.config.ts` sits at the project root and uses `defineConfig` and `devices` from `@playwright/test`. Runner options (`retries`, `workers`, `forbidOnly`) are top-level, and browser options go under `use` [S4].
+- E2E tests live in `e2e/` (`testDir: 'e2e'`). By default Playwright collects both `*.spec.*` and `*.test.*` files [S4], so a shared `tests/` folder would also pick up unit tests. The official generator uses `tests`, or `e2e` when `tests` already exists [S1][S24].
+- Login setup goes in `e2e/auth.setup.ts`, run by a `setup` project (`testMatch: /.*\.setup\.ts/`). Saved browser state goes in `playwright/.auth/`, which is git-ignored [S13].
+- Custom fixtures go in one module (e.g. `e2e/fixtures.ts`) that exports the extended `test` and re-exports `expect`. Specs import both from it [S15].
+- Page objects go next to the specs or in a `models/` folder, one class per part of the UI [S14].
+- Visual baselines are stored in `<spec>-snapshots/` next to each spec and committed [S18].
+- `test-results/`, `playwright-report/`, `blob-report/` and `playwright/.auth/` are git-ignored, as the official generator sets up [S25].
+- Playwright uses the closest `tsconfig.json` to each file, so `e2e/tsconfig.json` can hold E2E-only settings [S16].
 
 ## Naming
 
-- Spec files end in `.spec.ts`, as in the docs' examples (`example.spec.ts`) [S1]. Setup files end in `.setup.ts` so the setup project's `testMatch` picks them up [S4].
-- Page object classes are named after the part of the application they model, in PascalCase (`PlaywrightDevPage`, `TodoPage`). Their locators are `readonly` fields with descriptive names (`getStartedLink`) [S8][S9].
-- Project names describe the browser or device (`chromium`, `firefox`, `webkit`, `setup`). The project name appears in snapshot file names [S3][S11].
-- Snapshot files are named automatically from the test title, the project and the platform, e.g. `example-test-1-chromium-darwin.png`. You can change the pattern with `snapshotPathTemplate` [S11].
+- E2E files end in `.spec.ts`, which keeps them apart from unit `*.test.ts` files [S1][S4]. Setup files end in `.setup.ts` so the setup project matches them [S13].
+- Page object classes use PascalCase and are named after the part of the UI they model (`PlaywrightDevPage`), with `readonly` locator fields named for what they find (`getStartedLink`) [S14].
+- Project names describe the browser or device (`chromium`, `setup`). The project name appears in snapshot file names such as `example-test-1-chromium-darwin.png` [S4][S18].
+- Test titles must be unique, which matters for tests generated in a loop [S19].
 
 ## Testing
 
-**What to test.** Test user-visible behaviour, not implementation details such as function names or CSS classes [S1]. Each test is isolated: Playwright gives it its own browser context with separate storage, cookies and data. Shared setup belongs in `test.beforeEach` or fixtures, not in state passed between tests [S1]. Don't test third-party services. Mock them with `page.route(...).fulfill(...)` [S1]. Run against data you control, such as a stable staging environment or data your fixtures seed [S1][S9].
+**What to test.** Test what users see, not implementation details such as function names or CSS classes. Each test runs in its own browser context with separate storage and cookies. Shared setup belongs in `beforeEach` or fixtures [S3]. Don't test third-party services: stub them with `page.route(...).fulfill(...)`. Run against data you control [S3].
 
-**Locators.** In order of preference: `getByRole`, then text, label, placeholder, alt text and title, then `getByTestId` (defaults to `data-testid`, configurable with `use.testIdAttribute`). CSS and XPath are a last resort because they depend on the DOM structure [S5]. Locators are strict: an action on a locator that matches several elements throws. The docs advise against bypassing this with `first()`, `last()` or `nth()` [S5]. Narrow a match by chaining and `filter({ hasText })` instead [S1].
+**Locators.** Use the built-in locators in this order: `getByRole`, `getByText`, `getByLabel`, `getByPlaceholder`, `getByAltText`, `getByTitle`, and then `getByTestId` (`data-testid` by default, changed with `use.testIdAttribute`) [S11]. CSS and XPath are not recommended because the DOM changes [S11]. Locators are strict: acting on one that matches several elements throws. The docs advise against `first()`, `last()` and `nth()`. Narrow the match by chaining and `filter({ hasText })` instead [S3][S11].
 
-**Assertions.** Use web-first assertions (`await expect(locator).toBeVisible()`), which retry until they pass or time out. `expect(await locator.isVisible()).toBe(true)` returns immediately and causes flaky tests [S1]. Use `expect.soft()` to collect several failures in one test [S1].
+**Assertions.** Use web-first assertions (`await expect(locator).toBeVisible()`), which retry until they pass or time out. `expect(await locator.isVisible()).toBe(true)` doesn't wait at all [S3][S12]. Generic matchers such as `toBe` don't retry. For retried custom checks, use `expect.poll` or `expect.toPass` [S12]. Use `expect.soft()` to collect several failures in one test [S3][S12].
 
-**Timeouts.** By default a test may take 30 s and an assertion 5 s. Actions and navigation have no timeout of their own and `globalTimeout` is unset [S10]. Use `test.slow()` to triple a slow test's timeout instead of raising the global one [S10].
+**Timeouts.** A test may take 30 s and an assertion 5 s. Actions and navigation have no timeout of their own, and `globalTimeout` is unset [S17]. Use `test.slow()` to triple one slow test's timeout [S17].
 
-**Fixtures and page objects.** `test.extend()` defines fixtures that set up, `use()` and tear down. Use worker-scoped fixtures (`{ scope: 'worker' }`) for costly per-worker resources such as accounts, and `{ auto: true }` fixtures for cross-cutting work such as attaching logs on failure [S9]. A page object takes the `Page` in its constructor, stores its locators as `readonly` fields and exposes intent-level methods [S8].
+**Fixtures and page objects.** `test.extend()` defines fixtures that set up, `use()` and tear down. Use `{ scope: 'worker' }` for costly per-worker resources and `{ auto: true }` for cross-cutting work [S15]. A page object takes `Page` in its constructor and exposes intent-level methods [S14].
 
-**Authentication.** Log in once in a setup project, save `storageState`, and point the browser projects at it with `storageState` and `dependencies: ['setup']` [S1][S4].
+**Authentication.** Log in once in the `setup` project, save `storageState`, and give the browser projects `storageState` and `dependencies: ['setup']` [S13].
 
-**Parallelism.** Test files run in parallel. Tests in one file run in order unless `fullyParallel: true` or `test.describe.configure({ mode: 'parallel' })` is set [S1][S3].
+**Smoke test.** `e2e/smoke.spec.ts` visits every P1 route and checks three things: the status is 200, the page has exactly one `<h1>`, and `<html>` has the right `lang`. `page.goto()` returns the main response and doesn't throw on 4xx/5xx, so check `response.status()` [S22]. `getByRole` takes a `level` option for headings [S22]. `toHaveCount` and `toHaveAttribute` are retrying assertions [S12][S23]. The routes come from an array [S19]:
+
+```ts
+import { test, expect } from '@playwright/test';
+
+const routes = ['/', '/about']; // the P1 routes
+
+routes.forEach((path) => {
+  test(`smoke ${path}`, async ({ page }) => {
+    const response = await page.goto(path);
+    expect(response?.status()).toBe(200);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+    // eslint-disable-next-line playwright/no-raw-locators
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  });
+});
+```
+
+It runs against the preview server, which serves the production build. Astro's guide recommends testing the production build, with `webServer.command: 'npm run preview'` [S26]. `webServer` takes any shell command and waits for `url` [S5].
+
+**Accessibility.** `@axe-core/playwright` (`new AxeBuilder({ page }).withTags([...]).analyze()`) finds violations that can be detected automatically. Manual testing is still needed [S20].
 
 ## Linting and formatting
 
-- Use TypeScript and ESLint. Turn on `@typescript-eslint/no-floating-promises` to catch a missing `await` on a Playwright call [S1].
-- Playwright doesn't type-check. It runs tests even with non-critical TypeScript errors, so run `npx tsc -p tsconfig.json --noEmit` before `npx playwright test` in CI [S13]. The runner only reads a few tsconfig options, including `paths`, `baseUrl`, `jsx`, `useDefineForClassFields`, `references` and `extends` [S13].
-- `eslint-plugin-playwright` is a community plugin, not maintained by the Playwright team. It provides `playwright.configs['flat/recommended']` for the test file globs [S15]. Its recommended set includes `missing-playwright-await`, `no-focused-test`, `no-skipped-test`, `no-wait-for-timeout`, `no-page-pause`, `no-networkidle`, `no-element-handle`, `no-eval`, `no-force-option`, `no-conditional-in-test`, `expect-expect`, `prefer-locator` and `prefer-web-first-assertions`. `no-raw-locators` is not in the recommended set, so turn it on explicitly to enforce the official locator guidance [S5][S15].
-- None of the sources recommends a formatter. Use the project's formatter.
+- Turn on `@typescript-eslint/no-floating-promises` to catch a missing `await` [S3].
+- Playwright doesn't type-check. It runs tests that have non-critical TypeScript errors, so run `npx tsc -p tsconfig.json --noEmit` in CI [S16]. The runner reads only a few tsconfig options: `paths`, `baseUrl`, `jsx*`, `useDefineForClassFields`, `references`, `extends` and `allowJs` [S16].
+- `eslint-plugin-playwright` (`npm install -D eslint-plugin-playwright`) is a community plugin. Apply `playwright.configs['flat/recommended']` to `files: ['e2e/**']` [S27]. The recommended set includes `missing-playwright-await`, `no-focused-test`, `no-skipped-test`, `no-wait-for-timeout`, `no-wait-for-selector`, `no-page-pause`, `no-networkidle`, `no-element-handle`, `no-force-option`, `no-conditional-in-test`, `expect-expect`, `prefer-web-first-assertions`, `prefer-locator`, `valid-expect` and `no-standalone-expect`. `no-raw-locators` and `no-nth-methods` aren't in it, so turn them on to enforce the official locator guidance [S11][S27].
+- Neither source recommends a formatter. Use the project's formatter.
 
 ## Security
 
-- `playwright/.auth/*.json` can hold session cookies and headers "that could be used to impersonate you". Never commit it: add `playwright/.auth` to `.gitignore` [S4]. If the state doesn't need to persist between runs, write it under the project's `outputDir`, which is cleaned before each run [S4].
-- Keep credentials for the setup project in environment variables or CI secrets, never in spec files. The docs' setup example reads them in `auth.setup.ts` [S4].
-- In Docker, running as root disables the Chromium sandbox. That is acceptable for trusted end-to-end tests. When browsing untrusted sites, use a non-root user (`pwuser`) together with the provided seccomp profile [S12].
-- Since 1.65, proxy credentials are no longer sent to websites, and cookie matching follows RFC 6265 [S2].
-- Headless runs isolate the clipboard from the operating system (1.62) [S2].
+- Storage-state files may hold cookies and headers "that could be used to impersonate you". Git-ignore `playwright/.auth` and never commit them. State that doesn't need to persist can go under `outputDir`, which is cleaned before every run [S13].
+- Keep secrets out of the source. Read credentials from environment variables (`process.env.USER_NAME`), set in CI secrets or in a `.env` file loaded with `dotenv` [S19].
+- Traces and reports can contain secrets. Take care before publishing them [S8].
+- In Docker, running as root disables the Chromium sandbox. That is acceptable for trusted E2E tests. For untrusted sites, use a non-root user and the seccomp profile [S10].
+- `npx playwright run-server` has no authentication. Bind it to `127.0.0.1` or use `--path` [S10]. `show-trace --host=0.0.0.0` exposes the trace to the network [S6].
+- Since 1.65, proxy credentials only answer proxy challenges. Use `httpCredentials` for website auth [S2].
 
 ## Performance pitfalls
 
-- Hard waits (`page.waitForTimeout`) slow tests down and make them flaky. Rely on auto-waiting locators and web-first assertions [S1][S15].
-- `trace: 'on'` for every test is expensive. Use `trace: 'on-first-retry'` [S1][S3].
-- Logging in through the UI in every test is slow. Reuse `storageState` from a setup project [S1][S4].
-- Installing every browser in CI wastes time. Install only the ones your projects use (`npx playwright install chromium --with-deps`) [S1].
-- The docs don't recommend caching browser binaries in CI: restoring the cache takes about as long as downloading them, and OS dependencies can't be cached [S7].
-- For large suites, shard across CI jobs (`--shard=1/3`) instead of raising workers on a small runner. The official config uses `workers: 1` on CI for stability [S1][S3][S7].
-- In Docker, run Chromium with `--ipc=host` so it doesn't run out of memory, and with `--init` to avoid zombie processes [S12].
+- Hard waits make tests slow and flaky. Rely on auto-waiting locators and web-first assertions [S3][S11].
+- `trace: 'on'` for every test is expensive. Use `'on-first-retry'` [S3][S4].
+- A UI login in every test is slow. Reuse `storageState` from the setup project [S13].
+- Install only the browsers the projects use (`npx playwright install --with-deps chromium`) [S3][S7]. For headless-only runs, `--only-shell` skips the full Chromium [S7].
+- Don't cache browsers in CI: restoring the cache takes about as long as downloading them, and OS dependencies can't be cached [S9].
+- CI uses `workers: 1` for stability, so scale with `--shard=1/3` instead [S3][S9]. Since 1.66, `retryStrategy: 'deferred'` runs retries in parallel up to the worker limit [S2].
+- In Docker, run with `--ipc=host` so Chromium doesn't run out of memory, and with `--init` to avoid zombie processes [S10].
 
 ## CI/CD and release
 
-- Run on every push and pull request on Linux [S1]. The official GitHub Actions workflow runs `npm ci`, `npx playwright install --with-deps` and `npx playwright test`, then uploads `playwright-report/` with `actions/upload-artifact` under `if: ${{ !cancelled() }}`, keeping it for 30 days [S6].
-- In the config: `forbidOnly: !!process.env.CI`, `retries: process.env.CI ? 2 : 0`, `workers: process.env.CI ? 1 : undefined`, `reporter: 'html'` and `globalTimeout` [S3]. Set `globalTimeout` in the config rather than a job-level timeout, so the reporters still produce a report when the run times out [S6].
-- `webServer` starts the app before the tests. Set `reuseExistingServer: !process.env.CI` so CI always starts a fresh server [S3].
-- Optional flags: `--fail-on-flaky-tests` to treat flakiness as failure, `--only-changed` for fast pull-request runs, `--repeat-each` and `--shuffle` to find order-dependent tests [S14]. Since 1.65, a shard that matches no tests fails unless `--pass-with-no-tests` is given [S2][S14].
-- Pin the Docker image to the project's Playwright version (e.g. `mcr.microsoft.com/playwright:v1.65.1-noble`). If the versions differ, Playwright can't find its browsers [S7][S12].
-- Upgrade with `npm install -D @playwright/test@latest` followed by `npx playwright install`, and read the release notes before upgrading [S1].
+- Run on every commit and pull request, on Linux [S3]. The official workflow runs `npm ci`, installs the browsers and runs `npx playwright test`. It then uploads `playwright-report/` with `actions/upload-artifact` under `if: ${{ !cancelled() }}`, kept for 30 days [S8].
+- Config for CI: `forbidOnly: !!process.env.CI`, `retries: process.env.CI ? 2 : 0`, `workers: process.env.CI ? 1 : undefined`, and `globalTimeout: 60 * 60 * 1000` [S4]. Set a `globalTimeout` in CI so the reporters still write a report. Keep any job `timeout-minutes` above it [S8][S9].
+- `webServer.reuseExistingServer: !process.env.CI` makes CI always start a fresh server [S5]. The preview server serves the last build, so CI runs the build before `test:e2e` [S26].
+- Fail fast on pull requests with `npx playwright test --only-changed=origin/$GITHUB_BASE_REF` (checkout `fetch-depth: 0`), but still run the full suite [S9].
+- Headed runs on Linux need `xvfb-run` [S9]. Pin the Docker image to the project's version (`mcr.microsoft.com/playwright:v1.66.0-noble` in the docs). If the versions differ, Playwright can't find the browsers [S10].
+- Upgrade with `npm install -D @playwright/test@latest` and then `npx playwright install --with-deps`. Each Playwright version needs specific browser builds [S1][S7].
 
 ## Conventions
 
-- **Clean Architecture:** applies at the test-code level. The dependency rule runs from specs to fixtures to page objects to the Playwright API. Specs describe behaviour through fixtures and page-object methods and don't build selectors themselves. Page objects know the UI but nothing about test scenarios [S8][S9]. Test code never imports application internals: it tests through the browser, the way a user does [S1]. The application's own layering is outside this pack's scope.
-- **Atomic Design:** not applicable to E2E specs, which test whole user flows, not component levels. The one useful mapping: page objects can be built from smaller component objects (header, list item) that mirror the app's organisms, composed with chained locators [S1][S8].
-- **Humble Object:** keep specs thin. Data setup, login and teardown live in fixtures (`test.extend`, setup projects). UI interaction lives in page objects. The spec keeps only the steps and the assertions. Logic that can be checked without a browser, such as test-data builders, can be plain functions with their own unit tests [S4][S9].
+- **Clean Architecture** applies to the test code. The dependency rule runs from specs to fixtures, then page objects, then the Playwright API. Specs never build selectors, and page objects know nothing about scenarios [S14][S15]. Tests reach the app only through the browser, never by importing its internals [S3]. The app's own layering is outside this pack.
+- **Atomic Design** doesn't apply: E2E specs test whole flows, not component levels. The one useful mapping is that page objects can be composed from smaller component objects that mirror the app's organisms, joined with chained locators [S11][S14].
+- **Humble Object:** keep specs thin. Data setup, login and teardown live in fixtures and setup projects. UI interaction lives in page objects. Specs keep the steps and assertions. Plain helpers such as test-data builders get unit tests [S13][S15].
 
 ## Version notes
 
-- **1.65:** TypeScript class fields follow `useDefineForClassFields`, so a field initializer that reads a constructor parameter property now fails. Assign locators in the constructor body [S2][S13]. Actions wait for elements to stop being inert. Inert and non-rendered text no longer counts toward accessible names. Empty shards fail. Node.js 20 is no longer tested [S2].
-- **1.64:** JSX follows `tsconfig.json`. `--update-snapshots=missing` now passes the run. Elements inside hidden iframes count as hidden [S2].
-- **1.60 removed:** `Locator.ariaRef()`, the `videosPath`/`videoSize` context options, and the `logger` option on `connect`/`connectOverCDP` [S2].
-- **1.59 removed:** `@playwright/experimental-ct-svelte`. The experimental `ct-react`/`ct-vue` packages haven't been updated since 1.63 [S2].
-- **1.58 removed:** the `_react`/`_vue` selectors, the `:light` suffix and the `devtools` launch option [S2].
-- **1.57 removed:** `page.accessibility`. Use `page.ariaSnapshot()` and aria snapshots instead [S2].
-- **1.52:** URL glob patterns no longer support `?` and `[]` [S2].
-- **1.54:** Node.js 16 removed and Node.js 18 deprecated [S2].
-- **Deprecated:** `consoleMessage.location().lineNumber`/`columnNumber` (use `line`/`column`) [S2].
+- **1.66:**
+  - Breaking changes:
+    - `locator.waitForFunction()` awaits a returned promise.
+    - Aria snapshots add `[required]`.
+    - Cookies added with `url` get the RFC 6265 default path (`/api`, not `/api/`).
+  - New:
+    - `retries` accepts rules (`[{ count: 1 }, { count: 3, condition: /Target crashed/ }]`).
+    - `retryStrategy: 'deferred'`.
+    - `testProject.webServer`, which starts only when its project runs.
+    - `locateOnlyVisible`.
+
+  [S2][S5]
+- **1.65:**
+  - Node.js 20 is no longer tested.
+  - Class fields follow `useDefineForClassFields`, so a field initializer can't read a constructor parameter property.
+  - Actions wait until an element is no longer inert.
+  - A shard that matches no tests fails without `--pass-with-no-tests`.
+  - `.css` imports load as empty modules.
+  - Proxy credentials are no longer sent to websites.
+
+  [S2][S16]
+- **1.64:**
+  - `--update-snapshots=missing` now passes the run.
+  - JSX follows `tsconfig.json`.
+  - Elements in hidden iframes count as hidden.
+  - Device descriptors forward `screen`.
+  - Adds `--shuffle` and `testProject.default: false`.
+
+  [S2]
+- **1.62–1.63:** Debian 11 and Ubuntu 20.04 are no longer supported. Supported systems are Debian 12/13, Ubuntu 22.04/24.04/26.04, macOS 14+ and Windows 11+ [S1][S2].
+- **1.60 removed:**
+  - `Locator.ariaRef()`.
+  - The `handle` option of `exposeBinding`.
+  - The `logger` option of `connect`/`connectOverCDP`.
+  - `videosPath`/`videoSize` (use `recordVideo`).
+
+  `consoleMessage.location().lineNumber`/`columnNumber` are deprecated (use `line`/`column`) [S2].
+- **1.57:** Chrome for Testing builds replace Chromium, and headless runs use `chrome-headless-shell` [S2].
+- **Test agents:** `npx playwright init-agents --loop=claude|vscode|codex|opencode` writes agent definitions, which must be regenerated after each upgrade. The docs don't say where they go [S21].
+
+## Scaffold
+
+### Generator
+
+None. `create-playwright` (`npm init playwright@latest`) has non-interactive flags: `--quiet`, `--browser`, `--no-browsers`, `--no-examples`, `--no-gha`, `--lang` and `--test-dir` [S24]. But it always installs an unpinned `@playwright/test` and always writes `.claude/skills/playwright/SKILL.md`, and no flag turns either off [S25]. Add Playwright by hand instead:
+
+1. Run `npm install -D @playwright/test@1.66.1`. This is the docs' install command with the resolved version in place of `latest` [S1].
+2. Run `npx playwright install --with-deps chromium` [S7].
+3. Write `playwright.config.ts` [S4][S5][S26]. Set the port to the framework's preview port (4321 for Astro):
+
+   ```ts
+   import { defineConfig, devices } from '@playwright/test';
+
+   export default defineConfig({
+     testDir: 'e2e',
+     fullyParallel: true,
+     forbidOnly: !!process.env.CI,
+     retries: process.env.CI ? 2 : 0,
+     workers: process.env.CI ? 1 : undefined,
+     globalTimeout: 60 * 60 * 1000,
+     reporter: 'html',
+     use: { baseURL: 'http://localhost:4321', trace: 'on-first-retry' },
+     projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+     webServer: {
+       command: 'npm run preview',
+       url: 'http://localhost:4321',
+       reuseExistingServer: !process.env.CI,
+     },
+   });
+   ```
+
+4. Write `e2e/smoke.spec.ts` (see Testing).
+5. Add `/test-results/`, `/playwright-report/`, `/blob-report/` and `/playwright/.auth/` to `.gitignore` [S25].
+6. Add the `"test:e2e": "playwright test"` script [S26].
+7. Run `npm install -D eslint-plugin-playwright`, then add `playwright.configs['flat/recommended']` for `files: ['e2e/**']`, with `playwright/no-raw-locators` and `playwright/no-nth-methods` turned on [S27].
+
+### Files
+
+| File | Kind | Must contain | Sources |
+|---|---|---|---|
+| `playwright.config.ts` | config | `forbidOnly: !!process.env.CI` | S4 |
+| `playwright.config.ts` | config | `reuseExistingServer: !process.env.CI` | S5, S26 |
+| `e2e/smoke.spec.ts` | test:e2e | `toHaveAttribute('lang'` | S12, S22, S23 |
+| `package.json` | config | `playwright test` | S26 |
+| `.gitignore` | other | `playwright-report` | S8, S25 |
+| `.gitignore` | other | `test-results` | S25 |
+| `eslint.config.js` or `eslint.config.mjs` or `eslint.config.ts` | config | `eslint-plugin-playwright` | S27 |
+
+### Tasks
+
+| Task | Command | Sources |
+|---|---|---|
+| test:e2e | `playwright test` | S6, S26 |
+
+### Machine
+
+None. Playwright needs only Node.js 22, 24 or 26. Browsers and their OS dependencies come from `npx playwright install --with-deps` [S1][S7].
+
+| CLI | Check | Level | Why |
+|---|---|---|---|
+
+### On edit
+
+None. Playwright is neither a formatter nor a linter. `eslint-plugin-playwright` runs through the project's ESLint row.
+
+| Files | Command | Reports |
+|---|---|---|
+
+### CI
+
+After `npm ci` and the build, run `npx playwright install --with-deps chromium`, naming only the projects' browsers. Don't cache the browsers [S3][S7][S9]. Then run the `test:e2e` task, which starts the preview server through `webServer`. Upload `playwright-report/` with `actions/upload-artifact` under `if: ${{ !cancelled() }}` with `retention-days: 30` [S8]. For more parallelism, shard with `--shard=N/M` [S9].
 
 ## Rules
 
 | ID | Rule | Enforce with | Sources |
 |---|---|---|---|
-| PLAYWRIGHT-01 | Await every Playwright API call and every `expect(locator)` assertion. | lint: @typescript-eslint/no-floating-promises | S1, S15 |
-| PLAYWRIGHT-02 | Assert with web-first assertions (`await expect(locator).toBeVisible()`), never `expect(await locator.isVisible()).toBe(true)`. | lint: eslint-plugin-playwright playwright/prefer-web-first-assertions | S1, S15 |
-| PLAYWRIGHT-03 | Locate elements with `getByRole`, then label, text, placeholder, alt text or title, then `getByTestId`. No CSS or XPath selectors tied to DOM structure or classes. | lint: eslint-plugin-playwright playwright/no-raw-locators | S1, S5, S15 |
-| PLAYWRIGHT-04 | Don't use `first()`, `last()` or `nth()` to get past locator strictness. Narrow the locator with chaining or `filter()`. | review | S1, S5 |
-| PLAYWRIGHT-05 | No hard waits: never call `page.waitForTimeout()`. Rely on auto-waiting and assertions. | lint: eslint-plugin-playwright playwright/no-wait-for-timeout | S1, S15 |
-| PLAYWRIGHT-06 | `playwright.config.ts` sets `forbidOnly: !!process.env.CI` so a stray `test.only` fails CI. | config: playwright.config.ts forbidOnly: !!process.env.CI | S3, S14 |
-| PLAYWRIGHT-07 | Retry only on CI (`retries: process.env.CI ? 2 : 0`) and record traces with `trace: 'on-first-retry'`, never `'on'` for all tests. | config: playwright.config.ts retries and use.trace 'on-first-retry' | S1, S3 |
-| PLAYWRIGHT-08 | CI runs `npx tsc -p tsconfig.json --noEmit` before `npx playwright test`. | ci: npx tsc -p tsconfig.json --noEmit | S1, S13 |
-| PLAYWRIGHT-09 | Log in once in a `setup` project (`tests/auth.setup.ts`) and share `storageState` through `dependencies: ['setup']`. No UI login in each test. | config: playwright.config.ts projects[].dependencies ['setup'] and storageState | S1, S4 |
-| PLAYWRIGHT-10 | `playwright/.auth` is listed in `.gitignore`. Saved storage state is never committed. | config: .gitignore playwright/.auth | S4 |
-| PLAYWRIGHT-11 | Each test is independent: no state shared between tests and no dependence on test order. Shared setup goes in `beforeEach` or fixtures. | ci: npx playwright test --shuffle | S1, S14 |
-| PLAYWRIGHT-12 | Mock third-party services with `page.route(...).fulfill(...)`. Tests never call external APIs the team doesn't own. | review | S1 |
-| PLAYWRIGHT-13 | Specs import `test` and `expect` from the project's fixtures module. Page objects take `Page` in the constructor, assign `readonly` `Locator` fields in the constructor body (not in field initializers, because of `useDefineForClassFields`) and expose intent-level methods. | review | S2, S8, S9, S13 |
-| PLAYWRIGHT-14 | Set a `globalTimeout` in the config rather than relying on a CI job timeout. Use `test.slow()` for single slow tests instead of raising the global test timeout. | config: playwright.config.ts globalTimeout | S3, S6, S10 |
-| PLAYWRIGHT-15 | CI installs only the browsers the projects use, with OS dependencies (`npx playwright install <browser> --with-deps`). Browser binaries are not cached. | ci: npx playwright install --with-deps | S1, S6, S7 |
-| PLAYWRIGHT-16 | CI uploads `playwright-report/` as an artifact under `if: ${{ !cancelled() }}`. | ci: actions/upload-artifact path playwright-report/ | S6 |
-| PLAYWRIGHT-17 | Pin the Playwright Docker image tag to the exact `@playwright/test` version (e.g. `v1.65.1-noble`), and run it with `--init` and `--ipc=host`. | review | S7, S12 |
-| PLAYWRIGHT-18 | Generate visual snapshot baselines in the same environment as CI (Linux), commit the `-snapshots` folders, and update them only with `npx playwright test --update-snapshots`. | review | S1, S11, S14 |
-| PLAYWRIGHT-19 | No `page.pause()` or `test.only` in committed tests. | lint: eslint-plugin-playwright playwright/no-page-pause and playwright/no-focused-test | S3, S14, S15 |
+| PLAYWRIGHT-01 | Await every Playwright call and every `expect(locator)` assertion. | lint: @typescript-eslint/no-floating-promises | S3, S27 |
+| PLAYWRIGHT-02 | Assert with web-first assertions (`await expect(locator).toBeVisible()`), never `expect(await locator.isVisible()).toBe(true)`. | lint: eslint-plugin-playwright playwright/prefer-web-first-assertions | S3, S12, S27 |
+| PLAYWRIGHT-03 | Locate with `getByRole`, then label, text, placeholder, alt text or title, then `getByTestId`. No CSS or XPath tied to DOM structure. The only exception is the smoke test's `html` locator. | lint: eslint-plugin-playwright playwright/no-raw-locators | S3, S11, S27 |
+| PLAYWRIGHT-04 | Don't use `first()`, `last()` or `nth()` to get past strictness. Narrow with chaining or `filter()`. | lint: eslint-plugin-playwright playwright/no-nth-methods | S11, S27 |
+| PLAYWRIGHT-05 | No hard waits: never call `page.waitForTimeout()`. Rely on auto-waiting and assertions. | lint: eslint-plugin-playwright playwright/no-wait-for-timeout | S3, S27 |
+| PLAYWRIGHT-06 | Set `forbidOnly: !!process.env.CI` so a stray `test.only` fails CI, and commit no `page.pause()`. | config: playwright.config.ts forbidOnly: !!process.env.CI | S4, S6, S27 |
+| PLAYWRIGHT-07 | Retry only on CI (`retries: process.env.CI ? 2 : 0`), with `trace: 'on-first-retry'`, never `'on'`. | config: playwright.config.ts retries and use.trace | S3, S4 |
+| PLAYWRIGHT-08 | Set `globalTimeout` in the config, and `workers: process.env.CI ? 1 : undefined`. Scale with `--shard`. | config: playwright.config.ts globalTimeout | S4, S8, S9 |
+| PLAYWRIGHT-09 | E2E specs live in `e2e/` and end in `.spec.ts`. Unit tests never sit in `testDir`. | config: playwright.config.ts testDir 'e2e' | S1, S4, S24 |
+| PLAYWRIGHT-10 | `e2e/smoke.spec.ts` checks every P1 route: status 200, one level-1 heading, and the right `lang` on `<html>`. It runs against the preview server through `webServer`. | test: e2e/smoke.spec.ts | S5, S12, S22, S26 |
+| PLAYWRIGHT-11 | The typecheck task covers `e2e/`, because Playwright runs tests that have type errors. | ci: npx tsc -p tsconfig.json --noEmit | S3, S16 |
+| PLAYWRIGHT-12 | Log in once in a `setup` project and share `storageState` with `dependencies: ['setup']`. No UI login in each test. | config: playwright.config.ts projects[].dependencies ['setup'] | S13 |
+| PLAYWRIGHT-13 | Git-ignore `playwright/.auth`. Credentials come from `process.env`, never from spec files. | config: .gitignore playwright/.auth | S13, S19 |
+| PLAYWRIGHT-14 | Tests are independent: no shared state and no order dependence. | ci: npx playwright test --shuffle | S3, S6 |
+| PLAYWRIGHT-15 | Stub third-party services with `page.route(...).fulfill(...)`. Never call external APIs the team doesn't own. | review | S3 |
+| PLAYWRIGHT-16 | Specs import `test`/`expect` from the fixtures module. Page objects take `Page` and assign `readonly` locators in the constructor body, not in field initializers. | review | S2, S14, S15, S16 |
+| PLAYWRIGHT-17 | CI installs only the configured browsers (`npx playwright install --with-deps chromium`) and doesn't cache them. | ci: npx playwright install --with-deps chromium | S3, S7, S9 |
+| PLAYWRIGHT-18 | CI uploads `playwright-report/` under `if: ${{ !cancelled() }}`. | ci: actions/upload-artifact path playwright-report/ | S8 |
+| PLAYWRIGHT-19 | Pin `@playwright/test` exactly. After upgrading, rerun `npx playwright install`, and match any Docker image tag to the version. | review | S1, S7, S10 |
+| PLAYWRIGHT-20 | Generate visual baselines in the CI environment, commit the `-snapshots` folders, and update them only with `--update-snapshots`. | review | S6, S18 |
 
 ## Sources
 
 | ID | Kind | Title | URL |
 |---|---|---|---|
-| S1 | official | Best Practices | https://playwright.dev/docs/best-practices |
+| S1 | official | Installation | https://playwright.dev/docs/intro |
 | S2 | official | Release notes | https://playwright.dev/docs/release-notes |
-| S3 | official | Test configuration | https://playwright.dev/docs/test-configuration |
-| S4 | official | Authentication | https://playwright.dev/docs/auth |
-| S5 | official | Locators | https://playwright.dev/docs/locators |
-| S6 | official | Setting up CI | https://playwright.dev/docs/ci-intro |
-| S7 | official | Continuous Integration | https://playwright.dev/docs/ci |
-| S8 | official | Page object models | https://playwright.dev/docs/pom |
-| S9 | official | Fixtures | https://playwright.dev/docs/test-fixtures |
-| S10 | official | Timeouts | https://playwright.dev/docs/test-timeouts |
-| S11 | official | Visual comparisons | https://playwright.dev/docs/test-snapshots |
-| S12 | official | Docker | https://playwright.dev/docs/docker |
-| S13 | official | TypeScript | https://playwright.dev/docs/test-typescript |
-| S14 | official | Command line | https://playwright.dev/docs/test-cli |
-| S15 | community | eslint-plugin-playwright | https://github.com/playwright-community/eslint-plugin-playwright |
-| S16 | maintainer | microsoft/playwright examples/todomvc | https://github.com/microsoft/playwright/tree/main/examples/todomvc |
+| S3 | official | Best Practices | https://playwright.dev/docs/best-practices |
+| S4 | official | Test configuration | https://playwright.dev/docs/test-configuration |
+| S5 | official | Web server | https://playwright.dev/docs/test-webserver |
+| S6 | official | Command line | https://playwright.dev/docs/test-cli |
+| S7 | official | Browsers | https://playwright.dev/docs/browsers |
+| S8 | official | Setting up CI | https://playwright.dev/docs/ci-intro |
+| S9 | official | Continuous Integration | https://playwright.dev/docs/ci |
+| S10 | official | Docker | https://playwright.dev/docs/docker |
+| S11 | official | Locators | https://playwright.dev/docs/locators |
+| S12 | official | Assertions | https://playwright.dev/docs/test-assertions |
+| S13 | official | Authentication | https://playwright.dev/docs/auth |
+| S14 | official | Page object models | https://playwright.dev/docs/pom |
+| S15 | official | Fixtures | https://playwright.dev/docs/test-fixtures |
+| S16 | official | TypeScript | https://playwright.dev/docs/test-typescript |
+| S17 | official | Timeouts | https://playwright.dev/docs/test-timeouts |
+| S18 | official | Visual comparisons | https://playwright.dev/docs/test-snapshots |
+| S19 | official | Parameterize tests | https://playwright.dev/docs/test-parameterize |
+| S20 | official | Accessibility testing | https://playwright.dev/docs/accessibility-testing |
+| S21 | official | Test agents | https://playwright.dev/docs/test-agents |
+| S22 | official | Page API | https://playwright.dev/docs/api/class-page |
+| S23 | official | LocatorAssertions API | https://playwright.dev/docs/api/class-locatorassertions |
+| S24 | maintainer | create-playwright src/cli.ts | https://raw.githubusercontent.com/microsoft/create-playwright/main/src/cli.ts |
+| S25 | maintainer | create-playwright src/generator.ts | https://raw.githubusercontent.com/microsoft/create-playwright/main/src/generator.ts |
+| S26 | maintainer | Astro docs: Testing (Playwright) | https://docs.astro.build/en/guides/testing/ |
+| S27 | community | eslint-plugin-playwright | https://github.com/playwright-community/eslint-plugin-playwright |

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { parseFrontMatter, plan, resolvedMajor, saveToCache, validatePack } from '../scripts/lib/packs.mjs';
+import { parseFrontMatter, parseScaffold, plan, projectScaffolds, resolvedMajor, saveToCache, validatePack } from '../scripts/lib/packs.mjs';
 
 const dirs = [];
 const temp = () => {
@@ -17,7 +17,45 @@ after(() => dirs.forEach((d) => rmSync(d, { recursive: true, force: true })));
 
 const SECTIONS = ['Summary', 'Project structure', 'Naming', 'Testing', 'Linting and formatting', 'Security', 'Performance pitfalls', 'CI/CD and release', 'Conventions', 'Version notes'];
 
-function pack({ id = 'astro', major = 7, researchedAt = '2026-11-01', rules, sources } = {}) {
+const SCAFFOLD = [
+  '## Scaffold',
+  '',
+  '### Generator',
+  '',
+  '`npm create astro@<version> -- . --template minimal --no-install --no-git --yes` [S1].',
+  '',
+  '### Files',
+  '',
+  '| File | Kind | Must contain | Sources |',
+  '|---|---|---|---|',
+  '| `astro.config.mjs` or `astro.config.ts` | config | — | S1 |',
+  '| `package.json` | config | `"check": "astro sync` | S1 |',
+  '',
+  '### Tasks',
+  '',
+  '| Task | Command | Sources |',
+  '|---|---|---|',
+  '| typecheck | `astro check` | S1 |',
+  '| build | `astro build` | S1 |',
+  '',
+  '### Machine',
+  '',
+  '| CLI | Check | Level | Why |',
+  '|---|---|---|---|',
+  '',
+  '### On edit',
+  '',
+  '| Files | Command | Reports |',
+  '|---|---|---|',
+  '| `\\.(?:astro\\|mdx)$` | `node_modules/.bin/prettier --write {file}` | no |',
+  '',
+  '### CI',
+  '',
+  'None.',
+  '',
+];
+
+function pack({ id = 'astro', major = 7, researchedAt = '2026-11-01', rules, sources, scaffold = SCAFFOLD } = {}) {
   const prefix = id.toUpperCase().replace(/-/g, '');
   return [
     '---',
@@ -32,6 +70,7 @@ function pack({ id = 'astro', major = 7, researchedAt = '2026-11-01', rules, sou
     `# Stack pack: Astro ${major}`,
     '',
     ...SECTIONS.flatMap((s) => [`## ${s}`, '', 'Text.', '']),
+    ...scaffold,
     '## Rules',
     '',
     '| ID | Rule | Enforce with | Sources |',
@@ -46,6 +85,54 @@ function pack({ id = 'astro', major = 7, researchedAt = '2026-11-01', rules, sou
     '',
   ].join('\n');
 }
+
+describe('the Scaffold section', () => {
+  test('is parsed into its tables', () => {
+    const sc = parseScaffold(pack());
+    assert.deepEqual(sc.parts, ['Generator', 'Files', 'Tasks', 'Machine', 'On edit', 'CI']);
+    assert.deepEqual(sc.files[0], { paths: ['astro.config.mjs', 'astro.config.ts'], kind: 'config', contains: null, sources: ['S1'] });
+    assert.equal(sc.files[1].contains, '"check": "astro sync');
+    assert.deepEqual(sc.tasks.map((t) => [t.task, t.command]), [['typecheck', 'astro check'], ['build', 'astro build']]);
+    assert.deepEqual(sc.onEdit, [{ files: '\\.(?:astro|mdx)$', command: 'node_modules/.bin/prettier --write {file}', report: false, reports: 'no' }]);
+    assert.equal(sc.ci, 'None.');
+  });
+
+  test('is required, with all six parts', () => {
+    assert.ok(validatePack(pack({ scaffold: [] })).includes('missing section "## Scaffold"'));
+    const issues = validatePack(pack({ scaffold: SCAFFOLD.slice(0, SCAFFOLD.indexOf('### On edit')) }));
+    assert.ok(issues.some((i) => /missing "### On edit"/.test(i)));
+    assert.ok(issues.some((i) => /missing "### CI"/.test(i)));
+  });
+
+  test('rows are checked: kinds, contract tasks, commands, levels, sources', () => {
+    const bad = [
+      '## Scaffold', '', '### Generator', '', '', '### Files', '',
+      '| File | Kind | Must contain | Sources |', '|---|---|---|---|',
+      '| astro.config.mjs | settings | — | S9 |',
+      '', '### Tasks', '', '| Task | Command | Sources |', '|---|---|---|',
+      '| serve | astro dev | |',
+      '', '### Machine', '', '| CLI | Check | Level | Why |', '|---|---|---|---|',
+      '| docker | docker --version | maybe | |',
+      '', '### On edit', '', '| Files | Command | Reports |', '|---|---|---|',
+      '| `(` | `prettier --write` | sometimes |',
+      '', '### CI', '', 'None.', '',
+    ];
+    const issues = validatePack(pack({ scaffold: bad })).filter((i) => i.startsWith('Scaffold'));
+    for (const re of [/Generator: empty/, /a row names no path/, /kind must be one of/, /cites unknown source S9/, /task "serve": not a task of the contract/, /task serve: the command must be in backticks/, /task serve: cites no source/, /Machine docker: the check/, /Machine docker: level/, /Machine docker: say why/, /take \{file\}/, /Reports must be yes or no/, /not a regular expression/]) {
+      assert.ok(issues.some((i) => re.test(i)), `${re} in ${issues.join(' | ')}`);
+    }
+  });
+
+  test("a project's packs give their Scaffold sections", () => {
+    const root = temp();
+    mkdirSync(join(root, '.keelwright/stack-packs'), { recursive: true });
+    writeFileSync(join(root, '.keelwright/stack-packs/astro.md'), pack());
+    writeFileSync(join(root, '.keelwright/stack-packs/old.md'), pack({ id: 'old', scaffold: [] }));
+    const found = projectScaffolds(root);
+    assert.deepEqual(found.map((p) => p.id), ['astro']);
+    assert.equal(found[0].scaffold.tasks.length, 2);
+  });
+});
 
 describe('pack validation', () => {
   test('a complete pack passes', () => {

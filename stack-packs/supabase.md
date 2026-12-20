@@ -1,9 +1,9 @@
 ---
 id: supabase
 name: Supabase (PostgreSQL)
-packages: [@supabase/supabase-js, supabase]
+packages: ["@supabase/supabase-js", "supabase"]
 major: 2
-researchedAt: 2026-11-16
+researchedAt: 2026-12-20
 status: draft
 ---
 
@@ -11,123 +11,191 @@ status: draft
 
 ## Summary
 
-Supabase is a hosted Postgres platform with an auto-generated Data API (REST/GraphQL), Auth, Storage, Realtime and Deno-based Edge Functions. Applications talk to it through `@supabase/supabase-js` (researched: 2.119.0, major 2) and manage schema, local stack, tests, types and deployment with the `supabase` CLI. Because the Data API is reachable directly from browsers, Postgres Row Level Security (RLS) is the real authorization layer [S1][S12].
+Supabase is a hosted Postgres platform with an auto-generated Data API, Auth, Storage, Realtime and Deno Edge Functions. Apps reach it through `@supabase/supabase-js` (researched: 2.120.1, major 2) [S21] and manage schema, the local stack, database tests, types and deploys with the `supabase` CLI, now on major 3 (npm `latest` 3.7.0) [S4][S37]. Because browsers call the Data API directly, Row Level Security (RLS) plus table grants are the real authorization layer [S1][S29].
 
 ## Project structure
 
-- `supabase/config.toml` — project settings (Auth providers, storage buckets, per-function settings such as `verify_jwt`), created by `supabase init`; secrets are loaded from `.env` with `env(...)` [S3][S16].
-- `supabase/migrations/` — timestamped SQL files created by `supabase migration new <name>`; `supabase db reset` rebuilds the local database from them [S3].
-- `supabase/seed.sql` — seed inserts that run on reset [S3].
-- `supabase/tests/database/` — pgTAP `.sql` tests run by `supabase test db` [S4].
-- `supabase/functions/<function-name>/index.ts` — one folder per Edge Function; shared code in an underscore-prefixed folder such as `supabase/functions/_shared/` (e.g. `supabaseAdmin.ts`, `supabaseClient.ts`, `cors.ts`); unit tests in `supabase/functions/tests/` [S16].
-- `database.types.ts` (or `types.gen.ts`) — generated TypeScript types, committed and checked in CI [S5][S7].
-- App side, following the maintainers' Next.js starter: a `lib/` folder for client factories and a root `proxy.ts` that refreshes the session; env vars `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` documented in `.env.example` [S14][S6].
+- `supabase/config.jsonc` — project config written by `supabase init` since CLI 3.4.0; older projects keep `supabase/config.toml` (same keys; `supabase config convert` switches formats) [S5]. Init also writes `supabase/README.md` [S6].
+- `supabase/migrations/` — `<timestamp>_<name>.sql` files, applied in order by `supabase db reset` and `supabase migration up` [S7][S8].
+- `supabase/seed.sql` — seed data; runs on `supabase db reset`, and on `supabase db push` only with `--include-seed` [S8][S9].
+- `supabase/schemas/` — optional declarative schema files, turned into migrations with `supabase db schema declarative sync` [S10].
+- `supabase/tests/database/` — pgTAP tests (`.sql` or `.pg`) [S11][S12].
+- `supabase/functions/<name>/index.ts` — one folder per Edge Function; shared code in an underscore folder such as `_shared/`; tests in `supabase/functions/tests/`; local secrets in `supabase/functions/.env` [S25][S26][S27].
+- `database.types.ts` — generated TypeScript types, committed and checked in CI [S16][S17].
 
 ## Naming
 
-- Edge Functions: hyphenated names (`function-one`); shared folders start with `_` [S16].
-- Function unit tests: function name plus a `-test` suffix (`function-one-test.ts`) [S16].
-- Migrations: let the CLI generate the timestamp prefix; describe the change in snake_case, e.g. `create_employees_table` [S3].
-- Database tests: `.sql` files in `supabase/tests/database/`, e.g. `hello_world_test.sql` [S4].
-- Env vars follow the framework's public prefix (`NEXT_PUBLIC_`, `PUBLIC_`, `NUXT_PUBLIC_`, `VITE_`) for URL and publishable key; server-only frameworks use `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` [S6]. Secret keys never get a public prefix [S2].
+- Migrations: `YYYYMMDDHHmmss_short_description.sql` with the timestamp in UTC, e.g. `20240906123045_create_profiles.sql`; let `supabase migration new` generate it [S31][S7].
+- SQL (Supabase's style guide): snake_case; plural table names, singular column names; an `id` identity primary key; foreign keys named after the singular referenced table plus `_id` (`user_id` for `users`); lowercase keywords; schema-qualified names; a comment on every table; no `tbl_` prefixes; names under 63 characters [S32].
+- Edge Functions: hyphenated, URL-friendly names; shared folders start with `_` [S25].
+- Env vars: the framework's public prefix for the URL and publishable key (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`; or `PUBLIC_`, `NUXT_PUBLIC_`, `VITE_`); server-only values such as `SUPABASE_SECRET_KEY` get no prefix [S19][S2]. Function secret names can't start with `SUPABASE_` [S26].
 
 ## Testing
 
-- **Database and RLS:** write pgTAP tests in `supabase/tests/database/`. Each test wraps checks in `begin; select plan(n); … select * from finish(); rollback;` and runs with `supabase test db` against the local stack [S4]. Test both allow and deny cases for every policy: assert error `42501` for denied grants and `with check` violations, and `is_empty` for rows filtered by `using` [S1].
-- **Application code:** alternatively test through a Supabase client in the app's own test framework against the local stack [S4].
-- **Edge Functions:** Deno unit tests in `supabase/functions/tests/` [S16].
-- **PL/pgSQL:** `supabase db lint` runs `plpgsql_check`; use `--fail-on error` (default is `none`, which always exits zero) so CI actually fails [S11].
+- **Database and RLS:** pgTAP files in `supabase/tests/database/` (`supabase test new <name>`), shaped `begin; select plan(n); … select * from finish(); rollback;` and run by `supabase test db` on the local stack. The command enables pgTAP for the run and rolls each file back; `-j` runs files in parallel, which can fail when files share objects or fixture rows [S11][S12]. Test allowed and denied access: missing grants and `with check` violations raise `42501`; rows hidden by `using` raise nothing and return zero rows [S1].
+- **App code:** test through a Supabase client in the app's own test framework against the local stack [S11].
+- **Edge Functions:** Deno tests under `supabase/functions/tests/<function>/` (`deno test supabase/functions/tests/ --allow-env`) that mock `fetch` and env and need no running Supabase [S27]. The development-tips page names test files `function-one-test.ts` instead [S25]; follow the testing page.
 
 ## Linting and formatting
 
-Supabase ships no ESLint plugin or formatter for application code; use the framework's own setup. For the database there are two official linters:
+Supabase ships no ESLint plugin or formatter for app code; the framework's packs cover it. For the database:
 
-- `supabase db lint` — `plpgsql_check` over all schemas (or `-s` for a list), with `--level <warning|error>` and `--fail-on <none|warning|error>`; `--local`/`--linked` are deprecated in favour of `--remote` [S11].
-- `supabase db advisors` (also Studio's Security/Performance Advisors and MCP `get_advisors`) — the splinter lints, e.g. `0013_rls_disabled_in_public`, `0010_security_definer_view`, `0011_function_search_path_mutable`, `0024_permissive_rls_policy`, `0003_auth_rls_initplan`, `0001_unindexed_foreign_keys`, `0006_multiple_permissive_policies` [S8]. Some findings may be intentional; review them against your access model [S8].
+- `supabase db lint` runs `plpgsql_check` on the local database; `--fail-on` defaults to `none` (always exits 0), so CI passes `--fail-on error` [S13].
+- `supabase db advisors` runs the security and performance lints (`0013_rls_disabled_in_public` and `0010_security_definer_view` are ERROR; `0003_auth_rls_initplan` and `0011_function_search_path_mutable` WARN; `0001_unindexed_foreign_keys` INFO) on the local database by default; `--level` defaults to `warn`, `--fail-on` to `none` [S14][S15]. It is planned for deprecation and coexists with `supabase issues` [S15]. Some findings may be intentional for your access model [S14].
+- `supabase config validate` checks the config file (CLI 3.2.0+) [S5].
 
 ## Security
 
-- **RLS on every table in an exposed schema.** Policies don't remove grants: revoke defaults from `anon` and `authenticated`, then grant the minimum [S1].
-- **Policies:** one per operation (`select`, `insert`, `update`, `delete`) instead of `for all`; always name the role with `to`; check `auth.uid() is not null` explicitly because it is `null` for anonymous requests [S1].
-- **Never authorize on `user_metadata`** — users can change it; use `raw_app_meta_data` [S1].
-- **`security definer` functions:** set `search_path = ''`, schema-qualify every name, and don't create them in exposed schemas. Use them to break policy recursion (`42P17`) [S1]. Advisors flag exposed ones (`0028`, `0029`) [S8].
-- **Views:** on Postgres 15+ set `security_invoker = true` so the view respects the tables' RLS [S1]; `0010_security_definer_view` is an ERROR-level advisor [S8].
-- **Keys:** the publishable key (`sb_publishable_…`, role `anon`/`authenticated`) is safe in public code; the secret key (`sb_secret_…`, role `service_role` with `BYPASSRLS`) is backend-only, never in a browser (even localhost; it returns 401), never in source control or CI scripts, and one per backend component [S2]. Legacy `anon` and `service_role` JWT keys are deprecated by the end of 2026 [S2].
-- **Server-side auth:** use `getClaims()` (verifies the JWT signature) to protect pages and data. "Never trust `supabase.auth.getSession()` inside server code such as Proxy" — the cookie can be forged [S6]. Responses that set session cookies must not be cached by CDNs/ISR [S6]. Route guards don't protect server functions; check claims inside each one [S6].
-- **Production:** follow the production security checklist (RLS, SSL and network restrictions, Auth settings, CAPTCHA on auth endpoints), use your own SMTP, and know the default Auth rate limits [S15].
+- **RLS everywhere exposed:** enable RLS on every table in an exposed schema, `public` included; Dashboard tables get it by default, tables created with SQL don't [S1][S29]. Policies don't take grants back: revoke from `anon, authenticated`, then grant the minimum, in the same migration [S1]. `alter default privileges … revoke` stops new objects being granted automatically; keep internal tables in an unexposed `private` schema, or disable the Data API if unused [S29].
+- **Policies:** one per operation (`for all` hides intent), always `to` a role (no `to` means `public`, which includes `anon`); `select`/`delete` use `using`, `insert` uses `with check`, `update` both; never add an `or auth.uid() is null` branch [S1].
+- **Metadata:** `user_metadata` is editable by the user — never authorize on it; use `app_metadata` [S1]. Advisor 0015 flags it at ERROR [S14].
+- **Functions and views:** default to `security invoker` [S33]; a `security definer` function sets `search_path = ''`, schema-qualifies every name and never lives in an exposed schema [S1][S33]. Views bypass RLS unless created `with (security_invoker = true)` (Postgres 15+) [S1].
+- **Keys:** the publishable key (`sb_publishable_…`, role `anon`/`authenticated`) is safe in clients; the secret key (`sb_secret_…`, `service_role` with `BYPASSRLS`) is for servers, Edge Functions and jobs only, is rejected with 401 from browsers, never goes in source control or CI scripts, and each backend component gets its own [S2]. Legacy `anon`/`service_role` JWT keys are being deprecated in early 2027 [S2].
+- **Server-side auth:** "Never trust `supabase.auth.getSession()` inside server code"; protect pages and data with `getClaims()`, create a server client per request, and apply the cache headers `setAll` receives so shared caches don't store another user's session [S19].
+- **Edge Functions:** git-ignore `supabase/functions/.env`; set production secrets with `supabase secrets set --env-file` [S26].
+- **Production:** CAPTCHA on sign-up, sign-in and password reset; custom SMTP (the default sends 2 emails per hour) [S28].
+- **CLI v3 and agents:** hosted changes need `--yes`; a detected coding agent fails with `HostedMutationConsentRequiredError` instead of prompting. Never pass `--yes` or set `SUPABASE_YES` without asking a human, and never put `SUPABASE_YES` in a `.env` file [S4][S34].
 
 ## Performance pitfalls
 
-- Bare `auth.uid()` in a policy runs once per row; write `(select auth.uid())` so the planner caches it (advisor `0003_auth_rls_initplan`) [S1][S8].
-- Index every column a policy filters on; a composite primary key only indexes its leading column [S1]. Index foreign keys (`0001_unindexed_foreign_keys`) and drop unused/duplicate indexes (`0005`, `0009`) [S8].
-- Several permissive policies on one table cost extra (`0006_multiple_permissive_policies`) [S8].
-- Serverless and edge workloads should connect through the Supavisor transaction pooler on port 6543, with prepared statements turned off (`prepare: false` for Postgres.js and Drizzle); use the direct connection for persistent backends and migrations [S12].
-- Use `pg_stat_statements` to find slow queries and load-test on staging before launch; enable PITR for databases over 4 GB [S15].
-- Prefer few "fat" Edge Functions over many small ones [S16].
+- Write `(select auth.uid())` so Postgres caches it per statement (advisor 0003); index every policy filter column (over 100x on large tables); add explicit filters (`.eq('user_id', userId)`) instead of relying on RLS; use `in (select …)` instead of joins in policies; name the role with `to` [S1][S24][S14].
+- Advisors also flag unindexed foreign keys (0001), multiple permissive policies (0006), unused (0005) and duplicate (0009) indexes [S14].
+- Serverless and edge code connects through the transaction pooler (port 6543) with prepared statements off (`prepare: false` for Postgres.js and Drizzle, `pgbouncer=true` for Prisma); persistent servers use the direct connection (IPv6) or session pooler (5432); migrations use the direct connection [S23].
+- Use `pg_stat_statements`, load-test on staging, and enable PITR above 4 GB [S28]. Prefer a few "fat" Edge Functions [S25].
 
 ## CI/CD and release
 
-The official flow maps branches to databases: feature branch → local, `develop` → staging, `main` → production [S7].
+The official flow maps feature branches to local, `develop` to staging and `main` to production [S17].
 
-- **CI on pull requests** (`supabase/setup-cli@v1`): `supabase db start`, `supabase db diff --strict-coverage` (pg-delta engine), and `supabase gen types typescript > types.gen.ts` followed by `git diff --ignore-space-at-eol --exit-code --quiet types.gen.ts` to fail on stale types [S7]. Add `supabase test db` [S4], `supabase db lint --fail-on error` [S11] and `supabase db advisors` [S8].
-- **Deploy:** `supabase link --project-ref $SUPABASE_PROJECT_ID` then `supabase db push --yes --remote`, with `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD` and `SUPABASE_PROJECT_ID` from repository secrets [S7]. Run `supabase db pull --remote` first if the remote has drifted [S3]. Functions deploy with `supabase functions deploy <name>` [S3].
-- Schema changes made in the Dashboard must be captured with `supabase db diff` into a migration file, never left only in the remote [S3].
+- **Pull requests:** `supabase db start`, `supabase db diff --strict-coverage` (pg-delta), and `supabase gen types typescript > database.types.ts` followed by `git diff --ignore-space-at-eol --exit-code --quiet database.types.ts` [S17][S16]; `supabase start` then `supabase test db` [S38]; plus `supabase db lint --fail-on error` [S13] and `supabase db advisors --fail-on error` [S15].
+- **Deploy:** with `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD` and `SUPABASE_PROJECT_ID` from repository secrets, `supabase link --project-ref $SUPABASE_PROJECT_ID` then `supabase db push --yes --remote` [S17]. Functions deploy with `supabase functions deploy --yes` [S4].
+- **Discipline:** never change the remote database directly — `db push` then fails with sync errors; make changes locally and capture them with `supabase db diff`; only one person or job pushes at a time [S9]. Deployed migrations roll forward; never reset a deployed version [S10].
 
 ## Conventions
 
-- **Clean Architecture:** Supabase is infrastructure. Keep `createClient`/`createServerClient` factories and queries in an adapter layer (e.g. `lib/supabase/` plus repository modules) and let domain code depend on interfaces, not on `SupabaseClient` [S14]. In the browser, create a single client and share it [S9]. The generated `Database` type belongs to that adapter; map rows to domain types at the boundary [S5]. Authorization rules live in the database (RLS migrations), the innermost enforcement point for data reached through the Data API [S1].
+- **Clean Architecture:** Supabase is infrastructure. Keep the client factories (`createBrowserClient`, a singleton; `createServerClient`, per request) and queries in one adapter module, and let domain code depend on interfaces, not `SupabaseClient` [S19]. The generated `Database` type belongs to that adapter; map rows to domain types at the boundary [S16]. Authorization lives innermost, in RLS migrations [S1].
 - **Atomic Design:** not applicable — Supabase has no UI components.
-- **Humble Object:** Edge Function `index.ts` files and Next.js proxy/route handlers stay thin (parse request, verify claims, call a function); business logic goes in `_shared/` or app modules that are unit-testable without the network [S16][S6]. Database logic is tested directly with pgTAP rather than through the HTTP layer [S4].
+- **Humble Object:** Edge Function `index.ts` files and server route handlers stay thin (parse, verify claims, call a function); logic goes in `_shared/` or app modules that are unit-testable with mocked `fetch` [S25][S27]. Database logic is tested directly with pgTAP [S11].
 
 ## Version notes
 
-- **v1 → v2:** `signIn()` split into `signInWithPassword`, `signInWithOtp`, `signInWithOAuth`; `session()`/`user()` became `getSession()`/`getUser()`; `update()` became `updateUser()`; `setAuth()` was replaced by a `global.headers` `Authorization` header; `setAuthCookie`/`getUserByCookie` removed. `createClient` options moved under `db` and `auth`. `insert/upsert/update/delete` no longer return rows unless you chain `.select()`. Realtime uses `channel(...).on('postgres_changes', …)` and `supabase.removeChannel()` [S13].
-- **Within v2:** Node.js 18 support was dropped in 2.79.0 (last: 2.78.0); only Active LTS or Maintenance Node versions are supported, and EOL versions are dropped in minor releases [S10]. The SDK is a monorepo (`auth-js`, `postgrest-js`, `realtime-js`, `storage-js`, `functions-js`) [S10].
-- **Keys:** publishable/secret keys replace `anon`/`service_role`, which are deprecated by the end of 2026; in Edge Functions read `SUPABASE_SECRET_KEYS`, not `SUPABASE_SERVICE_ROLE_KEY` [S2].
-- **SSR:** `@supabase/ssr` replaces the removed cookie helpers; `getClaims()` is the server-side verification method; Next.js 16 uses `proxy.ts`, and Next.js 15 and earlier never call it, so sessions don't refresh there [S6].
-- **CLI:** `--local`, `--linked`, `--project-ref`, `--db-url` still work in CLI v3 but are deprecated in favour of `--remote` and will be removed in v4 [S11]. `db diff --strict-coverage` needs the pg-delta engine [S7].
+- **supabase-js 2:** 2.120.1 is the latest release (2026-12-15); no next major is announced [S21]. Only Active LTS or Maintenance Node.js versions are supported and EOL versions are dropped in minor releases: Node 18 in 2.79.0, Node 20 in 2.110.0 [S20].
+- **v1 → v2:** `signIn()` split into `signInWithPassword`, `signInWithOtp`, `signInWithOAuth`; `session()`/`user()` became `getSession()`/`getUser()`; options moved under `db` and `auth`; `insert`/`upsert`/`update`/`delete` return no rows unless `.select()` is chained; Realtime uses `channel(…).on('postgres_changes', …)` [S22].
+- **CLI 3 (3.0.0, 2026-11-02):** commands run locally by default; `--remote` replaces `--linked`, `--project-ref`, `--db-url` and `--local`, which are removed in v4 (`supabase link --project-ref` is unchanged); `gen types typescript --local` became `gen types typescript`; hosted changes need `--yes` or exported `SUPABASE_YES=1` (piping `echo y` no longer works); pg-delta is the default diff engine; `[inbucket]` must become `[local_smtp]` [S4]. Pin v2 with `version: v2.stable` [S4].
+- **Declarative schemas:** on pg-delta, `[db.migrations].schema_paths` no longer orders files; DML is never captured [S10].
+- **CI action:** the docs' workflows still use `supabase/setup-cli@v1`; its README calls `@v1`/`@v2` legacy and `@v3` current [S18][S17].
+
+## Scaffold
+
+### Generator
+
+None for the app — Supabase is added to one:
+
+1. `npm install @supabase/supabase-js@2.120.1` (the `name@version` form [S22]); SSR frameworks also install `@supabase/ssr` [S19].
+2. `npm install supabase --save-dev` pinned to the resolved CLI version, e.g. `npm install supabase@3.7.0 --save-dev` (form from [S4]); the CLI needs Node.js 20+ via npx [S3].
+3. `npx supabase init` — creates local files only [S3]; it prompts only with `-i`/`--interactive` (IDE settings), so don't pass it [S6]. It writes `supabase/config.jsonc` and `supabase/README.md` [S5][S6]; no AGENTS.md, CLAUDE.md or `.claude/` output is documented. Don't run the separately suggested `npx skills add supabase/agent-skills` here [S35]; KeelWright's generate step owns agent files.
+4. `npx supabase migration new <name>` for the first migration (the schema, RLS enabled on every table) [S7][S31], and `npx supabase test new <name>` for its pgTAP test [S12].
+5. Add `.env` and `supabase/functions/.env` to `.gitignore` [S26]; list the URL and publishable-key variables in `.env.example` [S19].
+
+Docker is needed only from `npx supabase start` on [S3].
+
+### Files
+
+| File | Kind | Must contain | Sources |
+|---|---|---|---|
+| `package.json` | config | `"@supabase/supabase-js"` | S20 |
+| `package.json` | config | `"supabase"` | S3 |
+| `supabase/config.jsonc` or `supabase/config.toml` | config | — | S5, S6 |
+| `supabase/migrations/*.sql` | migration | `enable row level security` | S7, S1 |
+| `supabase/tests/database/*.sql` or `supabase/tests/database/*.pg` | other | `finish()` | S11, S12 |
+| `.env.example` | other | `SUPABASE_URL` | S19 |
+
+### Tasks
+
+None. Supabase fills no task of the contract: its checks need the local stack (Docker), so they run as their own CI steps (below). Projects may add an `update-types` script [S16].
+
+| Task | Command | Sources |
+|---|---|---|
+
+### Machine
+
+| CLI | Check | Level | Why |
+|---|---|---|---|
+| supabase | `npx supabase --version` | required | Runs init, migrations, the local stack, tests and type generation; a per-project dev dependency (`npm install supabase --save-dev`, Node.js 20+) run with npx [S3][S18] |
+| docker | `docker version` | recommended | Container runtime for `supabase start`, `db reset`, `test db` and local type generation; Docker Desktop, OrbStack (recommended on macOS), Rancher Desktop, Podman or colima [S3][S36] |
+
+### On edit
+
+None. Supabase is not a formatter or linter; `supabase db lint` checks the running database, not a file [S13].
+
+### CI
+
+Use `supabase/setup-cli@v3` pinned to a commit SHA; without a `version` input it installs the version in the root lockfile, and it needs Node.js 20+ [S18]. The CLI relies on the Docker Engine API, so macOS and Windows runners need extra setup or the experimental native runtime (`supabase start --runtime native`, after enabling `[experimental] stack`) [S18][S30]. Run on pull requests: `supabase start`, `supabase test db`, `supabase db lint --fail-on error`, `supabase db advisors --fail-on error`, `supabase db diff --strict-coverage` and the types diff [S38][S13][S15][S17]. Deploy jobs need the `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD` and `SUPABASE_PROJECT_ID` secrets and `--yes` on hosted changes [S17][S4].
 
 ## Rules
 
 | ID | Rule | Enforce with | Sources |
 |---|---|---|---|
-| SUPABASE-01 | Enable RLS on every table in an exposed schema (including `public`), and revoke default grants from `anon`/`authenticated` before granting the minimum. | ci: supabase db advisors (0013_rls_disabled_in_public) | S1, S8 |
-| SUPABASE-02 | Client-side code uses only the publishable key; secret (`sb_secret_…`) and `service_role` keys appear only in server code and Edge Functions and never under a public env prefix. | review | S2, S6 |
-| SUPABASE-03 | Never commit secret keys, including in CI scripts; load them from secrets or `.env` via `env(...)` in `config.toml`. | review | S2, S3 |
-| SUPABASE-04 | New code uses publishable/secret keys, not the deprecated legacy `anon`/`service_role` JWT keys; Edge Functions read `SUPABASE_SECRET_KEYS`. | review | S2 |
-| SUPABASE-05 | Write one policy per operation (no `for all`), name the role with `to`, and check `auth.uid() is not null` explicitly. | review | S1 |
-| SUPABASE-06 | In policies, call auth helpers as `(select auth.uid())`, not bare `auth.uid()`. | ci: supabase db advisors (0003_auth_rls_initplan) | S1, S8 |
-| SUPABASE-07 | Never base authorization on `user_metadata`; use `raw_app_meta_data` or tables. | review | S1 |
-| SUPABASE-08 | `security definer` functions set `search_path = ''`, schema-qualify every name, and live outside exposed schemas. | ci: supabase db advisors (0011_function_search_path_mutable) | S1, S8 |
-| SUPABASE-09 | Views over RLS tables are created with `security_invoker = true`. | ci: supabase db advisors (0010_security_definer_view) | S1, S8 |
-| SUPABASE-10 | Index every column used in an RLS policy filter and every foreign key. | ci: supabase db advisors (0001_unindexed_foreign_keys) | S1, S8 |
-| SUPABASE-11 | Every schema change is a file in `supabase/migrations/` created with `supabase migration new`; Dashboard changes are captured with `supabase db diff`. | ci: supabase db diff --strict-coverage | S3, S7 |
-| SUPABASE-12 | Pass the generated `Database` type to `createClient<Database>()`, and fail CI when regenerated types differ from the committed file. | ci: supabase gen types typescript + git diff --exit-code | S5, S7 |
-| SUPABASE-13 | Server code (proxy, route handlers, server functions) verifies the user with `getClaims()`; never trust `getSession()` on the server. | review | S6 |
-| SUPABASE-14 | Use `createServerClient` from `@supabase/ssr`, created per request with `getAll`/`setAll` cookies, on the server; `createBrowserClient` in the browser. Check claims inside every server function that touches private data. | review | S6, S14 |
-| SUPABASE-15 | Every RLS policy has pgTAP tests in `supabase/tests/database/` covering allow and deny cases (`42501`, `is_empty`). | test: supabase test db | S1, S4 |
-| SUPABASE-16 | Lint PL/pgSQL in CI with a failing exit code. | ci: supabase db lint --fail-on error | S11 |
-| SUPABASE-17 | Serverless/edge Postgres connections use the transaction pooler (port 6543) with prepared statements disabled. | config: Postgres.js / Drizzle prepare: false | S12 |
-| SUPABASE-18 | Chain `.select()` after `insert`/`upsert`/`update`/`delete` whenever the returned rows are used; use v2 auth method names (`signInWithPassword`, `signInWithOtp`, `signInWithOAuth`). | review | S13 |
-| SUPABASE-19 | Run `@supabase/supabase-js` 2.79+ only on Node.js versions in Active LTS or Maintenance (Node 18 is pinned to 2.78.0). | review | S10 |
+| SUPABASE-01 | Every migration that creates a table in an exposed schema (`public` included) enables RLS on it, even for public data, and revokes `anon`/`authenticated` grants before granting the minimum. | ci: supabase db advisors --fail-on error (0013_rls_disabled_in_public) | S1, S31, S15 |
+| SUPABASE-02 | One policy per operation and role (no `for all`), each with a `to` clause; no `or auth.uid() is null` branch. | review | S1, S31 |
+| SUPABASE-03 | Policies call auth helpers as `(select auth.uid())`, and every column a policy filters on is indexed. | ci: supabase db advisors (0003_auth_rls_initplan) | S1, S24, S14 |
+| SUPABASE-04 | Never authorize on `user_metadata`; use `app_metadata` or tables. | ci: supabase db advisors --fail-on error (lint 0015) | S1, S14 |
+| SUPABASE-05 | Functions default to `security invoker`; a `security definer` function sets `search_path = ''`, schema-qualifies every name and lives in an unexposed schema. | ci: supabase db advisors (0011_function_search_path_mutable) | S1, S33, S14 |
+| SUPABASE-06 | Views over RLS tables are created `with (security_invoker = true)`. | ci: supabase db advisors --fail-on error (0010_security_definer_view) | S1, S14 |
+| SUPABASE-07 | Client code uses only the publishable key; the secret key appears only in servers, Edge Functions and jobs, never under a public env prefix, in source control or in CI scripts. | review | S2, S19 |
+| SUPABASE-08 | New code uses publishable/secret keys, not the legacy `anon`/`service_role` keys; Edge Functions read `SUPABASE_SECRET_KEYS`, not `SUPABASE_SERVICE_ROLE_KEY`. | review | S2, S26 |
+| SUPABASE-09 | Server code verifies users with `getClaims()`, never `getSession()`; it creates a `createServerClient` per request and applies the cache headers `setAll` receives. | review | S19 |
+| SUPABASE-10 | Every schema change is a file in `supabase/migrations/` made with `supabase migration new` or `supabase db diff -f`; never change the remote database directly. | review | S7, S8, S9 |
+| SUPABASE-11 | Never edit or reset a deployed migration; roll forward with a new one. | review | S10 |
+| SUPABASE-12 | Pass the generated `Database` type to `createClient<Database>()`; CI fails when regenerated types differ from the committed file. | ci: supabase gen types typescript + git diff --exit-code | S16, S17 |
+| SUPABASE-13 | Every RLS policy has pgTAP tests in `supabase/tests/database/` for allowed and denied access (`42501`, zero rows). | test: supabase test db | S1, S11, S12 |
+| SUPABASE-14 | Lint PL/pgSQL in CI with a failing exit code. | ci: supabase db lint --fail-on error | S13 |
+| SUPABASE-15 | Target hosted projects with `--remote`, not the deprecated `--linked`, `--local`, `--project-ref` or `--db-url`; pass `--yes` only in CI, never without a human's approval, and never put `SUPABASE_YES` in a `.env` file. | review | S4, S34 |
+| SUPABASE-16 | Serverless and edge Postgres connections use the transaction pooler (port 6543) with prepared statements off. | config: Postgres.js / Drizzle prepare: false | S23 |
+| SUPABASE-17 | `supabase/functions/.env` and `.env` are git-ignored; production function secrets are set with `supabase secrets set`. | review | S26 |
+| SUPABASE-18 | Chain `.select()` after `insert`/`upsert`/`update`/`delete` when the rows are used; use v2 auth methods (`signInWithPassword`, `signInWithOtp`, `signInWithOAuth`). | review | S22 |
+| SUPABASE-19 | Run supabase-js 2.120 only on Node.js versions in Active LTS or Maintenance (not Node 20 or older). | review | S20 |
+| SUPABASE-20 | SQL follows Supabase's style guide: snake_case, plural tables, singular columns, `<singular>_id` foreign keys, lowercase keywords, a comment on every table. | review | S32 |
 
 ## Sources
 
 | ID | Kind | Title | URL |
 |---|---|---|---|
 | S1 | official | Row Level Security | https://supabase.com/docs/guides/database/postgres/row-level-security |
-| S2 | official | Understanding API keys | https://supabase.com/docs/guides/api/api-keys |
-| S3 | official | Local development with schema migrations | https://supabase.com/docs/guides/local-development/overview |
-| S4 | official | Testing your database | https://supabase.com/docs/guides/database/testing |
-| S5 | official | Generating TypeScript types | https://supabase.com/docs/guides/api/rest/generating-types |
-| S6 | official | Creating a Supabase client for SSR | https://supabase.com/docs/guides/auth/server-side/creating-a-client |
-| S7 | official | Managing environments | https://supabase.com/docs/guides/deployment/managing-environments |
-| S8 | official | Database advisors | https://supabase.com/docs/guides/database/database-advisors |
-| S9 | official | JavaScript reference: Initializing | https://supabase.com/docs/reference/javascript/initializing |
-| S10 | maintainer | supabase-js README | https://github.com/supabase/supabase-js/blob/master/README.md |
-| S11 | official | CLI reference: supabase db lint | https://supabase.com/docs/reference/cli/supabase-db-lint |
-| S12 | official | Connect to your database | https://supabase.com/docs/guides/database/connecting-to-postgres |
-| S13 | official | Upgrade to supabase-js v2 | https://supabase.com/docs/reference/javascript/v1/upgrade-guide |
-| S14 | maintainer | Next.js and Supabase Starter Kit (with-supabase) | https://github.com/vercel/next.js/tree/canary/examples/with-supabase |
-| S15 | official | Production checklist | https://supabase.com/docs/guides/deployment/going-into-prod |
-| S16 | official | Edge Functions development tips | https://supabase.com/docs/guides/functions/development-tips |
+| S2 | official | API keys | https://supabase.com/docs/guides/api/api-keys |
+| S3 | official | Supabase CLI (getting started) | https://supabase.com/docs/guides/local-development/cli/getting-started |
+| S4 | official | Migrating to Supabase CLI v3 | https://supabase.com/docs/guides/local-development/cli/migrating-to-v3 |
+| S5 | official | supabase init creates config.jsonc for new projects | https://supabase.com/changelog/supabase-cli-config-jsonc-default |
+| S6 | official | CLI reference: supabase init | https://supabase.com/docs/reference/cli/supabase-init |
+| S7 | official | CLI reference: supabase migration new | https://supabase.com/docs/reference/cli/supabase-migration-new |
+| S8 | official | Local database migrations | https://supabase.com/docs/guides/local-development/overview |
+| S9 | official | Deploy database migrations | https://supabase.com/docs/guides/deployment/database-migrations |
+| S10 | official | Declarative database schemas | https://supabase.com/docs/guides/local-development/declarative-database-schemas |
+| S11 | official | Testing your database | https://supabase.com/docs/guides/database/testing |
+| S12 | official | CLI reference: supabase test db | https://supabase.com/docs/reference/cli/supabase-test-db |
+| S13 | official | CLI reference: supabase db lint | https://supabase.com/docs/reference/cli/supabase-db-lint |
+| S14 | official | Advisors | https://supabase.com/docs/guides/database/database-advisors |
+| S15 | official | CLI reference: supabase db advisors | https://supabase.com/docs/reference/cli/supabase-db-advisors |
+| S16 | official | Generating TypeScript types | https://supabase.com/docs/guides/api/rest/generating-types |
+| S17 | official | Managing environments | https://supabase.com/docs/guides/deployment/managing-environments |
+| S18 | maintainer | supabase/setup-cli README | https://github.com/supabase/setup-cli |
+| S19 | official | Creating a Supabase client for SSR | https://supabase.com/docs/guides/auth/server-side/creating-a-client |
+| S20 | maintainer | supabase-js README | https://github.com/supabase/supabase-js |
+| S21 | maintainer | supabase-js releases | https://github.com/supabase/supabase-js/releases |
+| S22 | official | Upgrade to supabase-js v2 | https://supabase.com/docs/reference/javascript/v1/upgrade-guide |
+| S23 | official | Connect to your database | https://supabase.com/docs/guides/database/connecting-to-postgres |
+| S24 | official | RLS performance and best practices | https://supabase.com/docs/guides/troubleshooting/rls-performance-and-best-practices-Z5Jjwv |
+| S25 | official | Edge Functions development tips | https://supabase.com/docs/guides/functions/development-tips |
+| S26 | official | Edge Functions environment variables | https://supabase.com/docs/guides/functions/secrets |
+| S27 | official | Testing your Edge Functions | https://supabase.com/docs/guides/functions/unit-test |
+| S28 | official | Production checklist | https://supabase.com/docs/guides/deployment/going-into-prod |
+| S29 | official | Securing your API | https://supabase.com/docs/guides/database/hardening-data-api |
+| S30 | official | Docker and native runtimes | https://supabase.com/docs/guides/local-development/docker-and-native-runtimes |
+| S31 | official | AI prompt: database create migration | https://supabase.com/docs/guides/getting-started/ai-prompts/database-create-migration |
+| S32 | official | Postgres SQL style guide | https://supabase.com/docs/guides/getting-started/ai-prompts/code-format-sql |
+| S33 | official | AI prompt: database functions | https://supabase.com/docs/guides/getting-started/ai-prompts/database-functions |
+| S34 | official | Local and hosted projects | https://supabase.com/docs/guides/local-development/local-and-hosted-projects |
+| S35 | official | Breaking change: Supabase CLI v3 | https://supabase.com/changelog/supabase-cli-v3 |
+| S36 | official | Docker CLI reference: docker version | https://docs.docker.com/reference/cli/docker/version/ |
+| S37 | maintainer | npm registry: supabase latest | https://registry.npmjs.org/supabase/latest |
+| S38 | official | Testing overview | https://supabase.com/docs/guides/local-development/testing/overview |

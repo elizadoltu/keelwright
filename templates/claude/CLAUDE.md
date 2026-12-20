@@ -47,12 +47,12 @@ Template for the generated CLAUDE.md. Rules for this document:
 ## Workflow
 
 - One story at a time (`implement-story` skill): acceptance criteria → tests → code → `npm run check`.
-- Branches `<type>/<short-description>`; commits follow Conventional Commits (enforced by commitlint).
+- Branches `<type>/<short-description>`; commits follow Conventional Commits (enforced by <the commit-msg hook's checker>).
 - Hooks run on your edits: formatting and lint fixes after each edit, `npm run check` when you finish, and accepted ADRs, generated files and secrets are protected.
 
 ## Agents
 
 - `reviewer` — reviews a change against the conventions, ADRs and requirements; read-only
-- `tester` — turns acceptance criteria into Vitest and Playwright tests
+- `tester` — turns acceptance criteria into <the unit and end-to-end test tools the stack chose> tests
 - `docs-keeper` — keeps docs, ERD, backlog and the ADR index in sync with the code
 <- `security-reviewer` — reviews changes to sensitive paths, dependencies, migrations and LLM tools against `docs/security/threat-model.md`; read-only (only with a threat model)>

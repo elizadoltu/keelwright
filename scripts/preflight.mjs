@@ -6,12 +6,14 @@
 // Checks what the project's toolchain needs (scripts/lib/toolchains.mjs): for Node.js projects the
 // local Node.js against every resolved npm package's engines.node (required) and the resolved LTS
 // (recommended); for the others their tools (uv, flutter, cargo, godot, just). Always git and
-// gitleaks; with a Supabase database, the Supabase CLI and Docker. Exits 1 when something required
-// is missing.
+// gitleaks. Then the command-line tools the chosen technologies need, from the Machine tables of
+// the project's stack packs (e.g. a database CLI and Docker) — KeelWright assumes none of them.
+// Exits 1 when something required is missing.
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { projectScaffolds } from './lib/packs.mjs';
 import { TOOLCHAIN, detectToolchain } from './lib/toolchains.mjs';
 import { httpFetchJson, parseVersion, satisfies } from './lib/versions.mjs';
 
@@ -23,7 +25,7 @@ const versions = state.stack?.versions ?? {};
 
 const tool = (cmd, args = ['--version']) => {
   try {
-    return execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim().split('\n')[0];
+    return execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 120_000 }).trim().split('\n')[0];
   } catch {
     return null;
   }
@@ -69,18 +71,26 @@ if (toolchain === 'dart' && versions.flutter) {
   if (have && have !== versions.flutter) add('recommended', 'Flutter', `the project was resolved with Flutter ${versions.flutter}; you have ${have} (\`flutter upgrade\`)`);
 }
 if (toolchain === 'editor') add('recommended', 'Engine / IDE', 'install the engine version the PRD names (e.g. through Unity Hub or the Epic Games Launcher) — the setup instructions in docs/setup.md say how');
+if (toolchain === 'other') add('recommended', state.stack?.toolchain ?? 'Toolchain', `KeelWright doesn't scaffold ${state.stack?.toolchain ?? 'this toolchain'} yet: install it as docs/setup.md says (the versions are in the state)`);
 
-// Tools.
-const git = tool('git');
-add(git ? 'ok' : 'required', 'git', git ?? 'not installed');
-const gitleaks = tool('gitleaks', ['version']);
-add(gitleaks ? 'ok' : 'recommended', 'gitleaks', gitleaks ?? 'not installed — the pre-commit hook needs it (https://github.com/gitleaks/gitleaks#installing)');
-// The Supabase CLI only when the stack's database is Supabase (another PostgreSQL uses its own migration tool).
-if (existsSync(join(root, 'docs/architecture/schema.sql')) && /supabase/i.test(JSON.stringify(state.stack ?? {}))) {
-  const supabase = tool('supabase');
-  add(supabase ? 'ok' : 'required', 'Supabase CLI', supabase ?? 'not installed — needed for the local database and migrations');
-  const docker = tool('docker');
-  add(docker ? 'ok' : 'recommended', 'Docker', docker ?? 'not installed — the Supabase CLI runs the local database in Docker');
+// Tools: git and gitleaks always (spec 5.5), then the CLIs the chosen technologies need, as their
+// packs' Machine tables say — once per CLI, at the strictest level any of them gives it.
+const machine = new Map([
+  ['git', { cli: 'git', check: 'git --version', level: 'required', why: 'not installed', pack: null }],
+  ['gitleaks', { cli: 'gitleaks', check: 'gitleaks version', level: 'recommended', why: 'the pre-commit hook needs it (https://github.com/gitleaks/gitleaks#installing)', pack: null }],
+]);
+for (const p of projectScaffolds(root)) {
+  for (const m of p.scaffold.machine) {
+    if (!m.cli || !m.check) continue;
+    const seen = machine.get(m.cli);
+    if (!seen) machine.set(m.cli, { ...m, pack: p.id });
+    else if (seen.level === 'recommended' && m.level === 'required') machine.set(m.cli, { ...seen, level: 'required', why: m.why, pack: p.id });
+  }
+}
+for (const m of machine.values()) {
+  const [cmd, ...args] = m.check.split(/\s+/);
+  const found = tool(cmd, args);
+  add(found ? 'ok' : m.level, m.cli, found ?? (m.pack ? `not installed — ${m.why} (the ${m.pack} pack)` : m.cli === 'git' ? 'not installed' : `not installed — ${m.why}`));
 }
 
 if (argv.includes('--json')) console.log(JSON.stringify(results, null, 2));

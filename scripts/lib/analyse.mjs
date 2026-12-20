@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { availablePacks } from './packs.mjs';
-import { pyprojectDependencies } from './scaffoldcheck.mjs';
+import { pyprojectDependencies } from './toolchains.mjs';
 
 const read = (root, f) => {
   try {

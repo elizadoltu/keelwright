@@ -455,6 +455,16 @@ describe('markers and setters', () => {
     assert.equal(state.stack.toolchain, 'other', 'a toolchain KeelWright does not scaffold yet is still recorded');
   });
 
+  test("the stack keeps the tech lead's task commands for a toolchain KeelWright doesn't scaffold", () => {
+    const s = S.create('kickoff', { projectType: 'library' });
+    S.mergeStack(s, { toolchain: 'go', tasks: { lint: 'golangci-lint run', 'format:check': 'test -z "$(gofmt -l .)"' } });
+    S.mergeStack(s, { tasks: { test: 'go test ./...' } });
+    assert.deepEqual(Object.keys(s.stack.tasks), ['lint', 'format:check', 'test']);
+    assert.throws(() => S.mergeStack(s, { tasks: { vet: 'go vet ./...' } }), /tasks\.vet: not a task of the contract/);
+    assert.throws(() => S.mergeStack(s, { tasks: { test: '' } }), /tasks\.test: the command must be text/);
+    assert.throws(() => S.mergeStack(s, { tasks: ['go test'] }), /tasks must be an object/);
+  });
+
   test('the stack records choices weighed per project, never a rule or a deviation from a default', () => {
     const state = S.create({ version: '0.6.0', now: NOW });
     S.mergeStack(state, {

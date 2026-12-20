@@ -2,9 +2,11 @@
 
 <!--
 Runtime rules for the `scaffold` and `generate` steps on every project type (spec 5.5). The
-machine-readable part (task runner, lockfiles, ignores, hook commands, required tasks) is
+machine-readable part (task runner, lockfiles, ignores, required tasks) is
 scripts/lib/toolchains.mjs, which scaffoldcheck, preflight and generatecheck use — keep the two in
-sync. Web projects on Node.js also follow reference/web-scaffold.md.
+sync. Web projects also follow reference/web-scaffold.md. A toolchain is how a language builds and
+checks a project; the tools a project chose (framework, linter, formatter, test runners, hook
+manager, CI service) are set up as their stack packs' Scaffold sections say, never from here.
 Facts about tools were checked against official sources on 2026-11-17; flags change, so always
 read the generator's `--help` before running it.
 -->
@@ -19,8 +21,9 @@ The **toolchain** is how a project is built and checked, independent of its type
 | `rust` | Rust CLIs and crates | `just <task>` | `Cargo.toml` + `Cargo.lock` | `rust-toolchain.toml` |
 | `godot` | Godot 4 games (GDScript) | `just <task>` | `project.godot` | `config/features` in `project.godot` |
 | `editor` | Unity, Unreal, native Xcode / Android Studio apps | — | the engine's own files | the engine version in `docs/setup.md` |
+| `other` | A toolchain KeelWright doesn't scaffold yet — `go`, `dotnet` and `jvm` until they are built (spec 9, Phase 4 step 9), and any other | the tech lead's commands (`stack.tasks`) | the toolchain's own | in `docs/setup.md` |
 
-`node scripts/toolchains.mjs tasks <toolchain> <project type>` prints the required tasks and their commands; `hook-config <toolchain>` prints the Claude Code hook configuration.
+`node scripts/toolchains.mjs tasks <toolchain> <project type>` prints the required tasks and their commands; `hook-config` prints the Claude Code hook configuration for the project in the current folder.
 
 ## The task contract
 
@@ -52,30 +55,27 @@ Every project has the same task names, so `CONTRIBUTING.md`, `CLAUDE.md`, the ho
 
 ### `node`
 
-As in `reference/web-scaffold.md` (npm, `.npmrc` `save-exact=true`, `.nvmrc`, `engines.node`, Husky + lint-staged + commitlint + gitleaks, ESLint flat config + Prettier, Vitest), with the generator of the stack:
-
-- **Expo** — `create-expo-app@<resolved> <dir> --template default --no-install --yes --no-agents-md` (Expo Router; `--no-agents-md` stops it writing `AGENTS.md` and `.claude/settings.json`, which the `generate` step owns). Remove the example screens (the template's `reset-project` script), then create one route file per P1 screen (`S-` IDs) in `app/`. Unit tests: `jest-expo` + React Native Testing Library (`test` runs Jest, not Vitest). Lint: `npx expo lint` sets up ESLint with `eslint-config-expo`. Install with `npx expo install` so native modules match the SDK. E2E with Maestro is optional in the skeleton (`test:e2e` only when a Maestro flow exists). Theme: `tokens` writes `src/theme/tokens.ts` (`node scripts/tokens-to-css.mjs design/tokens.json src/theme/tokens.ts`).
-- **Phaser** — the official generator is interactive only; copy the official template pinned to a commit instead: `npx degit phaserjs/template-vite-ts#<sha>` (resolve the SHA with `versions.mjs github:phaserjs/template-vite-ts`), then set `phaser` to the resolved version. Game logic in plain TypeScript modules tested with Vitest; scenes stay thin.
-- **TypeScript library / CLI** — no generator: `package.json` by hand with `type: module`, `exports`, `files`, `bin` for a CLI; build with tsdown (tsup is no longer maintained); `build` runs tsdown, then `publint` and `@arethetypeswrong/cli` check the package. Publish from CI with npm trusted publishing (GitHub OIDC, `id-token: write`).
-- **TypeScript AI service** — no generator: Express (the default backend) or the framework the stack chose; the provider SDK; prompts as files in `prompts/`; evals in `evals/` run by the `eval` task.
+- **Package manager:** the one the stack chose (`package-manager`), with its exact-save setting (npm: `.npmrc` `save-exact=true`) and its lockfile committed. Tasks are `package.json` scripts, run with `npm run <task>` (every package manager runs them).
+- **Runtime pin:** `.nvmrc` with the resolved Node.js LTS major; `engines.node` the strictest among the installed packages.
+- **Everything else** — the framework's generator, the linter and formatter, the test runners, the hook manager — as the chosen technologies' packs say. A project with no generator (a TypeScript library, a service on a minimal framework) starts from the files its packs list.
 
 ### `python`
 
 - **Generator:** `uv init <dir> --app` (a service) or `--lib` (a library), with `--vcs none` (the scaffold handles git) and `--python <major.minor>`; it writes `.python-version`. uv now packages apps by default (`src/<package>/`); keep that.
-- **Dependencies:** `uv add <pkg>==<resolved>` (apps) or `uv add "<pkg>>=<resolved>"` (libraries); development tools with `uv add --dev <tool>==<resolved>`: `ruff`, `pyright` (type checker; Astral's `ty` is still beta), `pytest`, `poethepoet`.
-- **Tasks** in `pyproject.toml`:
+- **Dependencies:** `uv add <pkg>==<resolved>` (apps) or `uv add "<pkg>>=<resolved>"` (libraries); development tools with `uv add --dev <tool>==<resolved>`: `poethepoet` (the task runner) and the linter, formatter, type checker and test runner the stack chose, as their packs say.
+- **Tasks** in `pyproject.toml`, each running the command the chosen tool's pack gives:
 
   ```toml
   [tool.poe.tasks]
-  lint = "ruff check ."
-  format = "ruff format ."
-  format-check = "ruff format --check ."
-  typecheck = "pyright"
-  test = "pytest"
+  lint = "<the linter's command>"
+  format = "<the formatter's command>"
+  format-check = "<the formatter's check command>"
+  typecheck = "<the type checker's command>"
+  test = "<the test runner's command>"
   check = ["lint", "format-check", "typecheck", "test"]
   ```
 
-- **Tests:** `tests/test_*.py`. **Ignore:** `.venv/`, `__pycache__/`, `.ruff_cache/`, `.pytest_cache/`, `dist/`.
+- **Tests:** where the test runner's pack puts them (`tests/test_*.py` is the convention most use). **Ignore:** `.venv/`, `__pycache__/`, `dist/`, and the chosen tools' caches.
 - **CI:** `astral-sh/setup-uv` → `uv sync --locked` → `uv run poe check`. **Dependabot:** `uv`.
 - **Libraries** publish to PyPI with trusted publishing from GitHub Actions (`uv build`, then the PyPI publish action, `id-token: write`).
 
@@ -107,12 +107,17 @@ As in `reference/web-scaffold.md` (npm, `.npmrc` `save-exact=true`, `.nvmrc`, `e
 
 The project is created in the engine's editor or IDE, so the scaffold writes **`docs/setup.md`** instead: the engine version (resolved: `unity`; Unreal from its release notes), how to create the project in this folder (Unity can also do it from the command line: `Unity -batchmode -createProject <path> -quit`), the template and packages to choose, where code goes (from the architecture overview), and how to run tests (Unity Test Framework: `-batchmode -runTests -testPlatform EditMode -testResults results.xml`, without `-quit`).
 
-The scaffold still creates everything that doesn't need the engine: `.gitignore` from the engine's github/gitignore template (`Unity.gitignore`, `UnrealEngine.gitignore`), Git LFS rules for binary assets (`.gitattributes`, from the asset pipeline), the pre-commit hooks, CI with gitleaks, Dependabot for GitHub Actions and `.env.example` when there are secrets.
+The scaffold still creates everything that doesn't need the engine: `.gitignore` from the engine's github/gitignore template (`Unity.gitignore`, `UnrealEngine.gitignore`), Git LFS rules for binary assets (`.gitattributes`, from the asset pipeline), the git hooks with the chosen hook manager, CI with gitleaks, dependency updates for the CI actions (and the hook revisions) and `.env.example` when there are secrets.
+
+### `other` (a toolchain KeelWright doesn't scaffold yet)
+
+The scaffold writes **`docs/setup.md`**: the resolved versions, how to create the project in this folder (the chosen technologies' packs: their Generator), the packages, where code goes (the architecture overview), and how to run the tasks. The tech lead gives the command for each task of the contract the project needs (at least `lint`, `format:check`, `test` and `check`; `build` for a library, `dev`, `build` and `test:e2e` for web, `eval` for AI), recorded with `STATE set stack '{"tasks": {…}}'`; the hooks, CI, `CLAUDE.md` and the Claude Code hooks use them. Everything that doesn't need the toolchain is created as usual: `.gitignore`, the git hooks, CI, dependency updates, `.env.example`.
 
 ## Git hooks
 
-- `node`: Husky + lint-staged + commitlint + gitleaks (`reference/web-scaffold.md`, the `git-hooks` pack).
-- Every other toolchain: the **pre-commit** framework (`.pre-commit-config.yaml`; contributors run it with `uvx pre-commit install`, or the compatible `prek`):
+Whatever the hook manager the stack chose (`hook-manager`), the hooks run **gitleaks on staged changes** before each commit and a **Conventional Commits check** on the message, with every revision pinned (spec 4.1). How the chosen manager is set up — its files, the commands, how contributors install it — is in its pack's Scaffold section; `scaffoldcheck` checks the policy from the pack's Files rows of kind `hook:pre-commit` and `hook:commit-msg`.
+
+The **pre-commit** framework, for example (`.pre-commit-config.yaml`; contributors run it with `uvx pre-commit install`, or the compatible `prek`), keeps both checks in one file:
 
   ```yaml
   default_install_hook_types: [pre-commit, commit-msg]
@@ -141,9 +146,9 @@ The scaffold still creates everything that doesn't need the engine: `.gitignore`
 
 ## CI and dependency updates
 
-- One workflow: install with the lockfile → `check` → `build` when the project builds → E2E when it has them → gitleaks; Conventional Commits checked on pull requests. Every action pinned to a commit SHA. When the workflow restricts `permissions`, the gitleaks job gets `pull-requests: read` (the action lists a PR's commits) and `GITLEAKS_ENABLE_COMMENTS: 'false'`.
-- `.github/dependabot.yml`: the toolchain's ecosystem (`npm`, `uv`, `pub`, `cargo`), `pre-commit` when the hooks use it, and `github-actions` — weekly, grouped.
+- On the CI service the stack chose (`ci`), set up as its pack says. One pipeline: install with the lockfile → `check` → `build` when the project builds → E2E when it has them → gitleaks; Conventional Commits checked on pull requests. Every action or image pinned to a commit SHA or digest. On GitHub Actions, when the workflow restricts `permissions`, the gitleaks job gets `pull-requests: read` (the action lists a PR's commits) and `GITLEAKS_ENABLE_COMMENTS: 'false'`.
+- Dependency updates with the tool the stack chose (`dependency-updates`): the toolchain's packages, the hook revisions when the hooks pin them, and the CI actions — weekly, grouped. With Dependabot: the toolchain's ecosystem (`npm`, `uv`, `pub`, `cargo`), `pre-commit` when the hooks use it, and `github-actions`.
 
 ## Claude Code hooks
 
-The `generate` step writes `.claude/hooks/config.json` from `node scripts/toolchains.mjs hook-config <toolchain>`: the formatter and linter run on each edited file, and the `check` task runs when Claude stops. Commands that aren't installed are skipped.
+The `generate` step writes `.claude/hooks/config.json` from `node scripts/toolchains.mjs hook-config` (run in the project): the commands in the packs' **On edit** tables run on each edited file (without any, the formatter and linter the scaffolded project has, else the language's own formatter), and the `check` task runs when Claude stops. Commands that aren't installed are skipped.
