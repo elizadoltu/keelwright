@@ -56,7 +56,7 @@ export function parseFrontMatter(text) {
   return data;
 }
 
-function sectionBodies(text) {
+export function sectionBodies(text) {
   const out = {};
   let current = null;
   for (const line of text.split('\n')) {

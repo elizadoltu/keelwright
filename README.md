@@ -93,12 +93,13 @@ Pipeline state is kept in `.keelwright/state.json` and run metrics in `.keelwrig
 | `scripts/doctor.mjs` | The doctor's checks: health per area, with a history in `.keelwright/doctor.md` |
 | `scripts/lib/security.mjs` | The security audit's checks (dependencies, secrets, row-level security, hygiene, Semgrep), recorded in `.keelwright/security/` (not committed) |
 | `scripts/doccheck.mjs` | Checks generated documents: length, leftover placeholders, acceptance criteria, ID traceability |
-| `scripts/packs.mjs` | Stack packs: decides reuse or research, installs packs into a project, validates them |
+| `scripts/packs.mjs` | Stack and decision packs: decides reuse or research, installs packs into a project, validates them |
 | `scripts/preflight.mjs` | Checks the machine can build the project (Node.js, git, gitleaks, Supabase CLI) before scaffolding |
 | `scripts/scaffoldcheck.mjs` | Checks a scaffolded project: exact versions, scripts, hooks, pinned CI actions, theme in sync |
 | `scripts/tokens-to-css.mjs` | Generates the Tailwind theme from the design tokens (copied into projects) |
 | `scripts/generatecheck.mjs` | Checks a generated agent setup: CLAUDE.md, rules coverage, agents, skills, settings, hooks |
 | `stack-packs/` | Researched conventions per technology, shipped with the plugin |
+| `decision-packs/` | Researched candidates per decision (web framework, database, hosting, …), shipped with the plugin |
 | `tests/` | Unit tests |
 | `evals/` | Evaluation suite — see `evals/README.md` |
 
