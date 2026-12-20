@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.6.0] — 2026-12-20
+
 ### Changed — the scaffold sets up the tools the stack chose (spec 5.5, Phase 4)
 
 - **Scaffold section in every stack pack:** each pack now says how its technology is set up:
@@ -47,6 +49,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - **Who changes them:** only a tech lead, a developer or someone without a role; everyone can see them.
   - **Used** by the `architecture` step: skills and preferences are weighed as team fit; required and avoided choices are hard constraints.
 - **The client's requirements on technology** — the client brief has a new section of `TR-` rows. Each row gives what the requirement concerns in plain words, the client's words and where they said it: their cloud, sign-in, code hosting, systems to connect to, data location. They're recorded, never chosen. The `brief` step asks about them, the PRD cites them by ID, and `doccheck` checks them. The brief's word limit is now 800.
+
+### Added — decision packs and maturity signals (spec 4.8, Phase 4)
+
+- **Decision packs:** one researched file per decision, such as the web framework, the database or hosting. For each candidate it records:
+  - facts: toolchain, licence, cost;
+  - ratings on the criteria that differ between candidates, each with a source;
+  - when it fits, and its deal-breakers;
+  - the guard rules that change a choice.
+
+  A pack never names a winner. Packs are cached in `~/.keelwright/decision-packs/` and reused across projects for 90 days. `packs.mjs --decision` plans, installs, validates and saves them. 34 decisions are listed for research (`decision-packs/shipped.json`); none ships yet.
+- **Maturity signals:** `scripts/signals.mjs` measures a decision's candidates live:
+  - downloads and their trend (npm, PyPI, crates.io, pub.dev);
+  - releases and deprecation;
+  - GitHub stars, contributors, recent commits and archived status;
+  - recent incidents on a hosted service's status page.
+
+  It's free, and the numbers are never stored in a pack.
 
 ## [0.5.0] — 2026-11-23
 
