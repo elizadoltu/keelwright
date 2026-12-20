@@ -2,7 +2,7 @@
 
 Define how the product looks, feels and is played: the visual identity and the design tokens that the scaffold turns into the theme (Tailwind for web, a TypeScript or Dart theme for apps), the screen flow and store release checklist for mobile apps, and the game design document and asset pipeline for games.
 
-**Reads:** `docs/prd.md`, `.keelwright/interview.md`, the project input, `docs/architecture/overview.md` if it exists (routes), the state's document set, `<plugin root>/reference/catalog.md`, the templates `visual-identity.md`, `screen-flow.md`, `release-checklist.md`, `game-design-document.md`, `asset-pipeline.md`, and the stack rules for the project type (`<plugin root>/reference/<type>-stack.md`). On a re-run: the existing outputs. Any brand material the user pointed to (logo, existing site, colours).
+**Reads:** `docs/prd.md`, `.keelwright/interview.md`, the project input, `docs/architecture/overview.md` if it exists (routes), the state's document set, `<plugin root>/reference/catalog.md`, the templates `visual-identity.md`, `screen-flow.md`, `release-checklist.md`, `game-design-document.md`, `asset-pipeline.md`, and the stack reference for the project type (`<plugin root>/reference/<type>-stack.md`: its documents). On a re-run: the existing outputs. Any brand material the user pointed to (logo, existing site, colours).
 **Produces** (only those in the document set): `docs/design/visual-identity.md` + `design/tokens.json`, `docs/design/screen-flow.md`, `docs/release-checklist.md`, `docs/gdd.md`, `design/asset-pipeline.md`.
 **Gate:** Gate 2, shared with `architecture` and `features` — each approved by its own owner.
 

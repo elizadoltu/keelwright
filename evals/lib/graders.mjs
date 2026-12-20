@@ -79,16 +79,15 @@ export const GRADERS = {
     return result([expect.projectType].flat().includes(got), `got ${got}`);
   },
 
-  // The main stack decision (the frontend for web; app framework, engine, provider or language otherwise).
+  // The main stack decision (the web framework; app framework, engine, provider or language
+  // otherwise), graded on the choice among the case's acceptable ones. There is no rule number:
+  // the choice is weighed per project (spec 4.3).
   primary: (run, expect) => {
     if (!expect.primary || !stackChosen(run)) return null;
     const f = run.state?.stack?.primary ?? run.state?.stack?.frontend ?? {};
     const choice = JSON.stringify(f.choice ?? '').toLowerCase();
     const wanted = [expect.primary.choice].flat().map((c) => c.toLowerCase());
-    const okChoice = wanted.some((c) => choice.includes(c));
-    const rule = Number(String(f.rule ?? '').match(/\d+/)?.[0]);
-    const okRule = expect.primary.rule === undefined || [expect.primary.rule].flat().includes(rule);
-    return result(okChoice && okRule, `choice ${f.choice ?? '—'}, rule ${f.rule ?? '—'}`);
+    return result(wanted.some((c) => choice.includes(c)), `choice ${f.choice ?? '—'}${f.compared?.length ? `, compared with ${f.compared.join(', ')}` : ''}`);
   },
 
   toolchain: (run, expect) => {

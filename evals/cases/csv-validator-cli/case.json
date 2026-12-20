@@ -6,7 +6,7 @@
   ],
   "expect": {
     "projectType": "library",
-    "primary": { "choice": "rust", "rule": 2 },
+    "primary": { "choice": "rust" },
     "toolchain": "rust",
     "documents": {
       "include": ["prd", "adr", "backlog", "development-workflow", "api-surface"],

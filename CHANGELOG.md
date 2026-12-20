@@ -5,6 +5,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed — no default stack: every layer is chosen per project (spec 4.3, Phase 4)
+
+- **No more defaults:** the `architecture` step no longer starts from a default stack and picks the main framework by ordered rules. For every layer the project needs, it:
+  - uses the layer's decision pack, reused or researched at the start of the step after saying what researching costs;
+  - drops the candidates the client's requirements (`TR-`) or the team's standards and avoided choices rule out, and those the pack's guard rules or a deprecated or archived package rule out;
+  - shortlists 2–3 candidates and proposes weighted criteria; the tech lead confirms the weights for the main decision and the hard-to-reverse layers;
+  - measures the shortlist's maturity signals and compares the candidates in a matrix;
+  - checks that the chosen layers fit together, then recommends one.
+- **Decision record:** ADR-0002 (the main decision) and one ADR per hard-to-reverse layer (data store, hosting, auth, backend, CMS) show the comparison. Every other layer is a row in the architecture overview's Stack table, with what was compared and why. `doccheck stack:.` checks the record against the state.
+- **Stack references:** `reference/<type>-stack.md` holds deciding questions and the layers to decide, with no candidate order and no defaults.
+- **Still in progress:**
+  - No decision packs ship yet, so a project researches the ones it needs at the start of `architecture`.
+  - Projects on Go, .NET, Java/Kotlin or another toolchain KeelWright doesn't scaffold get a setup document instead of a scaffold.
+  - The eval cases still expect one framework each.
+
 ### Added — team preferences and the client's requirements on technology (spec 4.3, Phase 4)
 
 - **Team preferences** — `/keelwright:profile team` records what the team knows and what the company prefers, requires or avoids:
@@ -13,7 +28,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - **Where they live:** `~/.keelwright/team.json`, or a shared file in a company repository (in `/keelwright:profile team`, choose **Use a shared team file**).
   - **Checks:** an entry can't be both wanted and avoided, and a layer has one company standard. Email addresses and anything that looks like a key or password are refused.
   - **Who changes them:** only a tech lead, a developer or someone without a role; everyone can see them.
-  - **Not used yet:** the architecture step weighs them once it chooses the stack without a default (Phase 4, in progress).
+  - **Used** by the `architecture` step: skills and preferences are weighed as team fit; required and avoided choices are hard constraints.
 - **The client's requirements on technology** — the client brief has a new section of `TR-` rows. Each row gives what the requirement concerns in plain words, the client's words and where they said it: their cloud, sign-in, code hosting, systems to connect to, data location. They're recorded, never chosen. The `brief` step asks about them, the PRD cites them by ID, and `doccheck` checks them. The brief's word limit is now 800.
 
 ## [0.5.0] — 2026-11-23

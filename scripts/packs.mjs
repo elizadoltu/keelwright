@@ -9,8 +9,10 @@
 //                                                    reuse or research each decision pack
 //   node packs.mjs install [--decision] <id>... [--root <dir>]
 //                                                    copy the chosen packs into <project>/.keelwright/
-//   node packs.mjs candidates <decision id>          a decision pack's candidates: toolchain, whether
-//                                                    KeelWright scaffolds it, stack packs, signals
+//   node packs.mjs candidates <decision id> [--root <dir>]
+//                                                    a decision pack's candidates: toolchain, whether
+//                                                    KeelWright scaffolds it, stack packs, signals —
+//                                                    from the project's copy when it has one
 //   node packs.mjs validate <file>...                check a pack's structure, ratings or rules, and sources
 //   node packs.mjs save <file>...                    copy reviewed packs into the user cache
 //
@@ -20,7 +22,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { availableDecisionPacks, candidateSummary, installDecision, isDecisionPack, planDecisions, saveDecisionToCache, userDecisionDir, validateDecisionPack } from './lib/decisions.mjs';
+import { availableDecisionPacks, candidateSummary, installDecision, isDecisionPack, parseDecisionPack, planDecisions, projectDecisionDir, saveDecisionToCache, userDecisionDir, validateDecisionPack } from './lib/decisions.mjs';
 import { availablePacks, choosePack, install, plan, saveToCache, userPackDir, validatePack } from './lib/packs.mjs';
 
 const PLUGIN_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -80,7 +82,9 @@ switch (command) {
   }
   case 'candidates': {
     if (args.length !== 1) fail('usage: candidates <decision id>');
-    const pack = availableDecisionPacks(PLUGIN_ROOT)[args[0]]?.[0];
+    // The project's copy is what its decisions were made from (spec 4.8); else the newest available.
+    const own = join(projectDecisionDir(root), `${args[0]}.md`);
+    const pack = existsSync(own) ? parseDecisionPack(readFileSync(own, 'utf8'), own) : availableDecisionPacks(PLUGIN_ROOT)[args[0]]?.[0];
     if (!pack) fail(`no decision pack "${args[0]}" — research it first`);
     const rows = candidateSummary(pack);
     out(rows.map((c) => `${c.id.padEnd(20)} ${(c.toolchain || '—').split(/[\s(,]/)[0].padEnd(8)} ${c.scaffold.padEnd(15)} ${c.stackPacks.join(', ') || '—'}`).join('\n'), rows);

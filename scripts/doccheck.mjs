@@ -16,6 +16,9 @@
 //   tokens:design/tokens.json              W3C DTCG structure, references, WCAG AA text contrast
 //   c4:docs/architecture/c4/workspace.dsl  Structurizr workspace structure
 //   refs:docs                              every ID referenced is defined; no broken local links
+//   stack:.                                the stack's decision record (spec 4.3), from the project root:
+//                                          ADR-0002 and an ADR per hard-to-reverse layer naming what was
+//                                          compared; a Stack table row for every other layer
 //   <file>                                 placeholders only
 //
 // Exits 1 when any target has issues.
@@ -24,6 +27,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { checkTokens, checkWorkspace, crossCheck } from './lib/crosscheck.mjs';
 import { DOC_TYPES, checkDocument } from './lib/doccheck.mjs';
+import { checkStackRecord } from './lib/stackrecord.mjs';
 
 const args = process.argv.slice(2);
 const json = args.includes('--json');
@@ -32,7 +36,7 @@ const maxWords = maxIdx >= 0 ? Number(args[maxIdx + 1]) : null;
 const targets = args.filter((a, i) => a !== '--json' && a !== '--max-words' && (maxIdx < 0 || i !== maxIdx + 1));
 
 if (!targets.length) {
-  console.log(`Usage: node doccheck.mjs [--json] [--max-words <n>] [<type>:]<path>...   (types: ${DOC_TYPES.join(', ')}, tokens, c4, refs)`);
+  console.log(`Usage: node doccheck.mjs [--json] [--max-words <n>] [<type>:]<path>...   (types: ${DOC_TYPES.join(', ')}, tokens, c4, refs, stack)`);
   process.exit(1);
 }
 
@@ -42,6 +46,7 @@ function check(target) {
   try {
     if (type === 'tokens') return { file: path, type, issues: checkTokens(readFileSync(path, 'utf8')) };
     if (type === 'c4') return { file: path, type, issues: checkWorkspace(readFileSync(path, 'utf8')) };
+    if (type === 'stack') return { file: path, type, issues: checkStackRecord(path) };
     if (type === 'refs') {
       const r = crossCheck(process.cwd(), [path]);
       return { file: path, type, note: `${r.files} files, ${r.defined} IDs defined`, issues: r.issues };

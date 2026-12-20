@@ -25,7 +25,7 @@ const CASE = {
   name: 'demo',
   stopAtGate: 1,
   answers: ['1a. 2b.'],
-  expect: { projectType: 'web', primary: { choice: 'astro', rule: 1 }, documents: { include: ['prd', 'adr'], exclude: ['erd'] }, interviewQuestions: { min: 1 } },
+  expect: { projectType: 'web', primary: { choice: 'astro' }, documents: { include: ['prd', 'adr'], exclude: ['erd'] }, interviewQuestions: { min: 1 } },
 };
 
 // Simulates the pipeline the way /kickoff would, one call at a time.
@@ -47,7 +47,7 @@ function fakeClaude() {
       S.complete(s, 'interview', ['.keelwright/interview.md'], { root: cwd, now: NOW });
       S.skip(s, 'brief', 'not a client project', { now: NOW });
       S.setProjectType(s, 'web');
-      S.mergeStack(s, { primary: { choice: 'Astro', rule: 1 } });
+      S.mergeStack(s, { primary: { choice: 'Astro', compared: ['Next.js'] } });
       S.start(s, 'prd', { now: NOW });
       S.complete(s, 'prd', ['docs/prd.md'], { root: cwd, now: NOW });
       S.save(cwd, s);
@@ -127,10 +127,10 @@ describe('graders', () => {
     assert.equal(g.doccheck.pass, false, 'the one-line fake PRD has no stories');
   });
 
-  test('a wrong frontend rule fails', () => {
+  test('the main decision is graded on the choice, never a rule number', () => {
     const steps = { architecture: { status: 'awaiting_review' } };
-    const run = { state: { steps, stack: { primary: { choice: 'Astro', rule: 'rule 4' } } } };
-    assert.equal(GRADERS.primary(run, CASE.expect).pass, false);
+    assert.equal(GRADERS.primary({ state: { steps, stack: { primary: { choice: 'Next.js', compared: ['Astro'] } } } }, CASE.expect).pass, false);
+    assert.equal(GRADERS.primary({ state: { steps, stack: { primary: { choice: 'Astro', compared: ['Next.js'] } } } }, CASE.expect).pass, true);
     assert.equal(GRADERS.primary({ state: { steps, stack: { frontend: { choice: 'Astro', rule: 1 } } } }, CASE.expect).pass, true, 'older runs recorded it as frontend');
   });
 

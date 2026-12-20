@@ -13,7 +13,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { placeholders, wordCount } from './doccheck.mjs';
 import { parseFrontMatter, sectionBodies, SOURCE_KINDS } from './packs.mjs';
-import { TOOLCHAINS } from './pipeline.mjs';
+import { KNOWN_TOOLCHAINS, TOOLCHAINS } from './pipeline.mjs';
 import { signalSpecProblem } from './signals.mjs';
 
 export const MAX_AGE_DAYS = 90;
@@ -23,9 +23,9 @@ export const SECTIONS = ['Summary', 'Criteria', 'Candidates', 'Guard rules', 'Le
 export const FACTS = ['What it is', 'Toolchain', 'Stack packs', 'Licence', 'Cost', 'Signals'];
 const SOURCED_FACTS = ['What it is', 'Licence', 'Cost'];
 export const CRITERION_KINDS = { capability: ['full', 'partial', 'none'], degree: ['high', 'medium', 'low'], fact: null };
-// Every toolchain a candidate may need (spec 4.4). Those KeelWright scaffolds are TOOLCHAINS in
-// pipeline.mjs except `editor`; the rest get a setup document (spec 5.5).
-export const KNOWN_TOOLCHAINS = ['node', 'python', 'dart', 'rust', 'go', 'dotnet', 'jvm', 'godot', 'editor', 'other'];
+// Every toolchain a candidate may need is KNOWN_TOOLCHAINS (pipeline.mjs). Those KeelWright
+// scaffolds are TOOLCHAINS except `editor`; the rest get a setup document (spec 5.5).
+export { KNOWN_TOOLCHAINS };
 const NONE = new Set(['—', '–', '-', '']);
 
 // Ranking language: a pack describes, the project decides (spec 4.8, "Never a winner").

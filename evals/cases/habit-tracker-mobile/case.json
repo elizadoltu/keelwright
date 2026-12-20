@@ -6,7 +6,7 @@
   ],
   "expect": {
     "projectType": "mobile",
-    "primary": { "choice": "expo", "rule": 3 },
+    "primary": { "choice": "expo" },
     "toolchain": "node",
     "documents": {
       "include": ["prd", "adr", "backlog", "development-workflow", "screen-flow", "release-checklist", "visual-identity"],

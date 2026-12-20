@@ -307,3 +307,16 @@ describe('the shipped decision packs', () => {
     for (const id of main.slice(0, main.indexOf('\n\n')).match(/`[a-z-]+`/g).map((m) => m.slice(1, -1))) assert.ok(shipped.some((p) => p.id === id), `main decision pack ${id} is shipped`);
   });
 });
+
+describe('candidates from the project copy', () => {
+  test("a project's own copy of a pack wins over the cache", () => {
+    const home = temp();
+    const project = temp();
+    mkdirSync(join(home, 'decision-packs'), { recursive: true });
+    writeFileSync(join(home, 'decision-packs', 'web-framework.md'), pack());
+    mkdirSync(join(project, '.keelwright/decision-packs'), { recursive: true });
+    writeFileSync(join(project, '.keelwright/decision-packs/web-framework.md'), pack({ candidates: ['astro', 'sveltekit'], blocks: [...candidate('astro', 'Astro'), ...candidate('sveltekit', 'SvelteKit', { src: 'S2' })] }));
+    const rows = JSON.parse(execFileSync('node', [CLI, 'candidates', 'web-framework', '--json', '--root', project], { encoding: 'utf8', env: { ...process.env, KEELWRIGHT_HOME: home } }));
+    assert.deepEqual(rows.map((r) => r.id), ['astro', 'sveltekit']);
+  });
+});

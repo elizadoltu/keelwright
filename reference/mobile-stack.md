@@ -1,73 +1,55 @@
-# Mobile stack rules
+# Mobile stack: what to decide
 
 <!--
-Runtime copy of spec 4.4–4.6 for mobile apps, read by the `architecture` step (the stack is the tech lead's choice). Keep it in sync with
-keelwright-spec.md. Researched content: re-checked when the framework's stack pack is refreshed.
+Runtime copy of spec 4.3–4.5 for mobile apps, read by the `architecture` step (the stack is the
+tech lead's choice). Keep it in sync with keelwright-spec.md. There are no defaults and no ordered
+candidates: the candidates, when each fits and the traps that change a choice are in the decision
+packs (spec 4.8).
 -->
 
-## Deciding questions
+## The main decision: the app framework
 
-1. Which platforms: iOS, Android, both — and does the same product need a web version?
-2. Does it depend on platform features that cross-platform frameworks reach late or poorly (home-screen widgets, watch apps, CarPlay / Android Auto, heavy AR, background audio or location as the core)?
-3. What does the team already know: TypeScript / React, Dart, Swift / Kotlin?
-4. Must it work offline, and what happens to changes made offline?
+Decision pack: `mobile-framework`. Answer from the PRD and the interview before shortlisting:
 
-## Candidates
+1. **Platforms:** iOS, Android or both — and does the same product need a web version?
+2. **Platform features:** does the app's core depend on features cross-platform frameworks reach late or poorly (home-screen widgets, watch apps, CarPlay / Android Auto, heavy AR, background audio or location)?
+3. **The team:** which languages it works in (TypeScript / React, Dart, Swift / Kotlin) — the team's preferences.
+4. **Offline:** must it work offline, and what happens to changes made offline?
+5. **Releases:** how often it ships, and whether updates outside the store review cycle matter.
 
-Check in order; **stop at the first match**. Compare the match with the strongest alternative in the stack ADR.
+## Layers
 
-| # | If the app… | Choose | Toolchain |
+| Layer | Decision | Needed when | ADR |
 |---|---|---|---|
-| 1 | Is for one platform and its core depends on platform-only features (Q2), or the team is a native team | **Native**: SwiftUI (iOS) / Jetpack Compose (Android) | `editor` |
-| 2 | Needs a pixel-identical custom UI or heavy custom rendering on both platforms, or the team works in Dart | **Flutter** | `dart` |
-| 3 | Anything else — both platforms, standard UI, web skills, over-the-air updates | **Expo (React Native) + TypeScript** — the default | `node` |
+| App framework | `mobile-framework` | always | ADR-0002 |
+| Backend / API | `backend` | data is stored or synced, or logic must run on a server; none when the app only reads a public API | own ADR |
+| Data store | `database` | data is stored on a server | own ADR |
+| Data access | `data-access` | data is stored on a server | — |
+| Auth | `auth` | people sign in | own ADR |
+| Hosting | `hosting` | there is a backend | own ADR |
+| CI and updates | `ci`, `dependency-updates` | always | — |
+| Testing | `unit-testing`, `e2e-testing` | always (end-to-end flows for each P1 journey) | — |
+| Code quality | `lint-format`, `hook-manager` | always | — |
+| Services | `payments`, `observability`, `file-storage`, `email` | a story needs one | — |
+| Local storage | `local-storage` (no shipped pack) | data is kept on the device | — |
+| Build and release | `mobile-release` (no shipped pack) | it ships to the app stores | — |
+| Push notifications | `push-notifications` (no shipped pack) | a story notifies people | — |
 
-## Defaults (Expo)
+A layer the project doesn't need is left out with the reason; leaving out one with its own ADR is an ADR too. A layer with no shipped decision pack is researched the same way when a project needs it, with the id shown.
 
-| Layer | Default |
-|---|---|
-| App | Expo with Expo Router (file-based routes, one per screen `S-`), TypeScript |
-| Server data | TanStack Query against the backend |
-| Backend and data | Supabase when data is stored or synced (as for web); none when the app only reads a public API |
-| Local storage | `expo-sqlite` for offline data; `expo-secure-store` for tokens — never AsyncStorage for secrets |
-| Unit tests | Jest with `jest-expo` + React Native Testing Library |
-| E2E tests | Maestro (flows per P1 journey), run on EAS Workflows or locally |
-| Lint / format | ESLint with `eslint-config-expo`, Prettier |
-| Build and release | EAS Build and EAS Submit; over-the-air updates with EAS Update |
-| Git hooks, secrets | Husky + commitlint, gitleaks |
+## Rules that hold whatever is chosen
 
-Flutter: `flutter_lints`, `flutter test` + `integration_test`, the backend as above (Supabase has a Dart client); state management chosen in an ADR only if the app needs more than the framework's own.
-
-## Right-sizing
-
-Remove what the app doesn't need: no backend for an app on a public API, no local database for an online-only app, no over-the-air updates when the store review cycle is fine. Add what it needs: push notifications, payments (store in-app purchases vs external), analytics, crash reporting.
+- **The offline / sync strategy is always an ADR**: online-only, cached reads, or offline-first with sync and a conflict rule (e.g. last write wins per field, server wins).
+- **Secrets on the device** — tokens and keys — go in the platform's secure storage (Keychain, Keystore, or the framework's wrapper for them), never in plain key-value storage.
+- **Store payments:** digital goods sold inside an app follow the stores' in-app purchase rules; say which apply in the payments decision.
+- The policies of spec 4.1 (versions, secrets, commits, CI, dependency updates, the task contract).
 
 ## Conventions
 
-- **Humble Object**: screens and native modules stay thin; logic in plain TypeScript (or Dart) modules tested without a device.
-- **Atomic Design** for components (`components/atoms|molecules|organisms`), fed by the design tokens (`src/theme/tokens.ts` generated from `design/tokens.json`).
-- **Clean Architecture** only when the app has real domain logic of its own (beyond showing server data).
+- **Humble Object**: screens and native modules stay thin; logic lives in plain modules tested without a device.
+- **Atomic Design** for components, fed by the design tokens.
+- **Clean Architecture** only when the app has domain logic of its own, beyond showing server data.
 
 ## Documents
 
-Always for mobile: `screen-flow` (screens `S-`, navigation, states, permissions, deep links) and `visual-identity`. `release-checklist` when it ships to the app stores. **Offline / sync strategy is an ADR** — online-only, cached reads, or offline-first with sync and a conflict rule — decided in `architecture`.
-
-## Versions
-
-`node`, `npm:expo` (the SDK sets the React Native and React versions — resolve `react-native` and `react` with the ranges the SDK's `expo` package requires, or let `npx expo install` pick them and record what it chose), `npm:create-expo-app`, `npm:jest-expo`, `npm:@testing-library/react-native`. Flutter: `flutter` (gives the Dart SDK too), `pub:<package>`. Native: the Xcode / Android Studio and SDK versions from the official release notes, with their URLs.
-
-## Stack packs
-
-| Technology | Pack id | Packages |
-|---|---|---|
-| Expo / React Native | `expo` | `expo`, `expo-router`, `react-native` |
-| Jest + RN Testing Library | `jest-expo` | `jest-expo`, `@testing-library/react-native` |
-| Maestro | `maestro` | — |
-| Flutter | `flutter` | `flutter` |
-| SwiftUI / Jetpack Compose | `swiftui`, `jetpack-compose` | — |
-| Shared with web | `typescript`, `supabase`, `git-hooks` | as in `web-stack.md` |
-
-## ADRs
-
-- **ADR-0002 is the app framework decision**, naming the rule that matched and the alternative it was compared with.
-- One ADR each for: the offline / sync strategy (in `architecture`), the backend (or none), a held-back version, anything added (push, payments).
+Always: `screen-flow` (screens `S-`, navigation, states, permissions, deep links) and `visual-identity`. `release-checklist` when it ships to the app stores. `architecture-overview`, `c4` and `erd` when there is a backend.

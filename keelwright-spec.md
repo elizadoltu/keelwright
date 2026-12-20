@@ -3,8 +3,8 @@
 | | |
 |---|---|
 | **Name** | KeelWright (package / plugin id: `keelwright`) |
-| **Type** | Claude Code plugin (later: visual app) |
-| **Status** | Phases 1–3 built (version 0.5.0) / Phase 4 (choosing instead of defaulting, desktop apps, role skills) designed / Phase 5 (visual app) not started |
+| **Type** | Claude Code plugin (later: KeelWright for Mac, a desktop app in front of it) |
+| **Status** | Phases 1–3 built (version 0.5.0) / Phase 4 (choosing instead of defaulting, desktop apps, role skills) designed / Phase 5 (KeelWright for Mac) direction decided (3), not started |
 | **Commands** | `/start` (routing), `/kickoff` (greenfield), `/adopt` (brownfield, with audit mode), `/doctor` (health and security), `/profile`, and the role skills (5.8) — invoked as `/keelwright:<command>`, since plugin commands are namespaced |
 | **Last updated** | 2026-12-20 |
 
@@ -33,16 +33,18 @@ One entry point works out which of these a folder needs (5.0), and each person s
 
 ### Non-goals (for now)
 
-- A visual / web interface (Phase 5, section 9).
+- A visual interface (Phase 5, section 9: a Mac app).
 
 ## 3. Strategy: plugin first, app later
 
-Build as a **Claude Code plugin** first, then wrap it in a **visual app**.
+Build as a **Claude Code plugin** first, then put a **desktop app** in front of it: KeelWright for Mac.
 
 - The value is the workflow itself — interview questions, templates, agent/skill definitions and how they connect. The app is a front end for it.
 - Fast feedback: every new project is a test run; after a few runs it's clear which outputs are actually used.
 - Plugins already bundle slash commands, skills, subagents, hooks and MCP config — no new format needed.
-- The app can later reuse the same engine by running Claude Code headless (`claude -p` / Agent SDK) with the plugin.
+- **The app adds screens, not logic.** It reads the files the plugin writes and changes them only through the plugin's scripts; anything it does, the plugin can do from a terminal.
+- **It splits the work by whether a step needs a model.** Everything that reads files or runs a script (the pipeline, documents, open questions answered in place, gate review and approval, the doctor and its history, fixes, the profile) happens in the app, free and offline. The steps that write documents run in Claude: by default Claude Desktop (Cowork or the Code tab) with the plugin, on the user's own plan, handed over from the app; optionally headless through the Agent SDK with the user's own API key, under a hard cost limit.
+- **The app never signs in to a Claude account.** Unless Anthropic approves it, a product built on the Agent SDK may not offer claude.ai login or its rate limits (checked 2026-12-20). The app's own brief holds the rest: its screens, stages and open decisions.
 
 **Naming constraint:** do not use `/init` — Claude Code already ships a built-in `/init` that generates CLAUDE.md.
 
@@ -133,7 +135,8 @@ The ADRs quote the entries they relied on, and the state keeps the entries used 
 - **ADR-0002 is the main decision** (4.5): the candidates compared, the criteria and weights, the constraints, and the team preferences used.
 - **One ADR each** for the other hard-to-reverse layers: the data store, hosting and deploy target, auth and identity, the backend / API framework, the CMS — and any other layer the tech lead calls hard to reverse. Leaving one of these out is an ADR too ("No database", "No custom backend").
 - **A held-back version** is an ADR, `NNNN-hold-<package>-at-<version>.md`, quoting the range that forced it (4.6).
-- **Every other layer** is a row in the architecture overview's **Stack** table (in ADR-0002 when the project has no overview): the choice, its version, the candidates compared and the deciding reason with requirement IDs.
+- **Every other layer** is a row in the architecture overview's **Stack** table (in ADR-0002 when the project has no overview): the decision id, the choice, its version, the candidates compared and the deciding reason with requirement IDs (or the team's preferences).
+- **Checked** by `doccheck stack:.` against the state: ADR-0002 and each hard-to-reverse layer's ADR (`HARD_TO_REVERSE` in `scripts/lib/pipeline.mjs`, or a layer marked `"hard": true`) name the choice and every alternative compared; every other layer chosen has a Stack table row with its alternatives and a reason citing what drives it, and no ADR of its own; a layer left out has a reason. The state refuses a `rule` or a keep / remove / swap decision (`STATE set stack`), since there is no default to deviate from.
 - ADRs are written `proposed` and become `accepted` when the tech lead approves their part of gate 2.
 
 **Stable without a default.** Choices vary more between runs without a default. The cached decision packs (4.8), the weights the tech lead confirms and the recorded matrix keep a decision stable and checkable; the evaluation suite grades the reasoning, not one expected winner (8.3).
@@ -184,7 +187,7 @@ Every type has one **main decision**, made first because the other layers depend
 | AI / LLM | Model provider and model, and the language | `llm-provider` (model names and prices are looked up live in the providers' documentation, never cached), `backend` |
 | Library / CLI / API | Language and distribution | `library-language` for a library or CLI; `backend` for a standalone HTTP API |
 
-Each type's rules (`reference/<type>-stack.md`) keep its **deciding questions** — e.g. for a mobile app: which platforms, which platform-only features, the team's languages, offline use — the layers that usually apply, its conventions, documents, version specs and pack ids. They have no ordered candidate list and no defaults: the candidates, and when each fits, are in the decision packs.
+Each type's reference (`reference/<type>-stack.md`) keeps its **deciding questions** — e.g. for a mobile app: which platforms, which platform-only features, the team's languages, offline use — and its **layers**: one row per decision, with its decision pack id, when it is needed, and whether it gets its own ADR (exactly the hard-to-reverse ones, 4.3); a layer with no shipped pack says so and is researched like any other when a project needs it. Then the rules that hold whatever is chosen (e.g. the offline / sync ADR for mobile, the model name as configuration for AI), its conventions and documents. It has no ordered candidate list, no defaults and no guard rules: the candidates, when each fits and the traps are in the decision packs; the guard rules the earlier stack rules held are in the research brief (`decision-packs/shipped.json`) so the packs verify them. A test keeps the layer tables consistent with `HARD_TO_REVERSE` and the shipped decisions. Versions are resolved from the chosen candidates' packages: their signal specs and their stack packs' packages (`stack-packs/shipped.json`).
 
 **Candidates researched.** The first decision packs cover the list below (decided 2026-12-20; `decision-packs/shipped.json` is its machine-readable copy). Each pack holds real alternatives for one decision, so the list is split finely: unit and end-to-end testing, a styling system and a component library, a runtime and a package manager are separate decisions. The research checks each candidate and may add or leave some out; a pack is about the decision, so a candidate missing from the list can still be compared when a project needs it. Tools used alongside the others rather than instead of them (Storybook, MSW) get stack packs when a project adds them, not a decision pack.
 
@@ -913,7 +916,7 @@ Examples from building the steps:
 | **2** | `/adopt` create mode. |
 | **3** | The doctor (7.0) with the security audit (7.7); the threat model and the generated `security-reviewer` (5.3); `/start` (5.0) with audit mode (7.4) as its route for projects with a Claude setup; profiles (5.7). |
 | **4** | Choosing instead of defaulting: no default stack — every layer chosen from researched decision packs, weighed against the requirements, the constraints and the team's preferences, with one ADR per hard-to-reverse decision (4.1, 4.3, 4.8); scaffolding from the stack packs (5.5); the desktop project type and the `go`, `dotnet` and `jvm` toolchains (4.4); role skills, the project manager's first (5.8). |
-| **5** | Visual app on top of the plugin engine (headless Claude Code / Agent SDK); the doctor's history is its first view. |
+| **5** | KeelWright for Mac (3): a desktop app over the plugin's files and scripts, with no model calls of its own — projects, documents, open questions answered in place, gate review and approval, the doctor and its history (its first view), fixes, the profile — and a hand-off to Claude Desktop, or the user's own API key, for the steps that need a model. First, the plugin as it is in Claude Desktop, tried with a PM and an account manager. |
 
 **Phase 1 build order**
 
@@ -958,7 +961,7 @@ Examples from building the steps:
 2. Decision packs: `templates/decision-pack.md`, `steps/research-decision.md`, their validation in `scripts/packs.mjs` (every candidate rated on every criterion with a source, an official source per candidate, no ranking), the cache in `~/.keelwright/decision-packs/`, and `scripts/research-pack.mjs --decision`. Built: `scripts/lib/decisions.mjs` behind `packs.mjs` (`validate` and `save` for both kinds of pack, `list`, `plan` and `install` with `--decision`, and `candidates`), the template and procedure, `research-pack.mjs --decision`, and `decision-packs/shipped.json` with the 34 decisions to research — the candidate rows of 4.5 split so that each pack holds alternatives only.
 3. Maturity signals: `scripts/signals.mjs` for the registries `scripts/versions.mjs` already reads, plus GitHub; network injectable, tests offline. Built: `scripts/lib/signals.mjs` (npm, PyPI with pypistats.org, crates.io, pub.dev, GitHub, and Statuspage-compatible status pages, which this step added for hosted services) behind `signals.mjs <spec>…` and `signals.mjs --decision <id | file> [<candidate>…]`; decision packs' signal specs validated by the same parser.
 4. Team preferences and client constraints: `team.json` with `/keelwright:profile team` and the profile's `teamFile`; a section in the client brief for the client's requirements on technology. Built: `scripts/lib/team.mjs` (entries per layer by decision id, their checks, writes only by a tech lead, a developer or no role) behind `profile.mjs team` and the command's `team` section; `teamFile` in the profile; the client brief's **Requirements on technology** with `TR-` rows, checked by `doccheck` (word limit 800), asked in the `brief` step and cited by the PRD.
-5. Choosing without defaults: `reference/<type>-stack.md` rewritten as deciding questions, layers and pack ids, with their guard rules moved into the decision packs; `steps/architecture.md` following 4.3; the `stack` state (`primary` without `rule`, `layers` with what was compared and why, `preferences`) in `scripts/lib/state.mjs` with tests; a `doccheck` for the Stack table and the ADR set (an ADR for each hard-to-reverse layer, none for the rest).
+5. Choosing without defaults: `reference/<type>-stack.md` rewritten as deciding questions, layers and pack ids, with their guard rules moved into the decision packs; `steps/architecture.md` following 4.3; the `stack` state (`primary` without `rule`, `layers` with what was compared and why, `preferences`) in `scripts/lib/state.mjs` with tests; a `doccheck` for the Stack table and the ADR set (an ADR for each hard-to-reverse layer, none for the rest). Built: the five references as deciding questions and layer tables (a test ties them to `HARD_TO_REVERSE` and the shipped decisions), with the old guard rules moved into the research brief; `steps/architecture.md` following 4.3 — needs, decision packs reused or researched, constraints from the `TR-` rows and the team's `required` / `avoid`, a shortlist with weights the tech lead confirms for the main and hard-to-reverse decisions, the signals, the matrix, fit as a set, the record; `STATE set stack` validation; `doccheck stack:.` (`scripts/lib/stackrecord.mjs`); the overview's Stack table and the ADR template's Comparison section; `research` checking the stack packs against the decision packs; the eval grader on the choice without a rule number. Until build step 7 ships the decision packs, a project researches the packs it needs at the start of `architecture`; until step 6, the toolchains KeelWright doesn't scaffold get a setup document.
 6. Scaffolding from the packs: the Scaffold section in the stack-pack template and its validation; `reference/web-scaffold.md` reduced to the contract; `scaffoldcheck`, `preflight`, `toolchains` and `generatecheck` reading the chosen tools from the state instead of assuming them; the `other` fallback; the shipped stack packs re-researched with their Scaffold sections.
 7. Research and ship the decision packs for the candidate list (4.5): web first, then AI, mobile, library / CLI, game, desktop and the services. It costs money: each pack is researched under a cost limit, and the cost is recorded in `evals/runs/`.
 8. Desktop apps: `desktop` in `scripts/lib/pipeline.mjs`, `reference/desktop-stack.md`, the screen flow and release checklist for desktop, the security framework edition (7.7), and the scaffold for the toolchains it uses.
@@ -968,6 +971,15 @@ Examples from building the steps:
 12. Real runs, recorded in `evals/runs/`: a kickoff where the Phase 1–3 default would have been the wrong choice, and a project manager using the role skills on a real project for two weeks.
 13. The business analyst's, account manager's and designer's role skills (5.8), each with its role pack.
 
+**Phase 5 build order** (KeelWright for Mac)
+
+1. The plugin in Claude Desktop, before any app: `/start`, `/kickoff` and `/doctor` in Cowork and the Code tab with a PM and an account manager profile, recorded in `evals/runs/`; whether the profile survives between Cowork sessions; how an app can hand a step to Claude Desktop; the guide "KeelWright without a terminal".
+2. The plugin commands the app needs: `state.mjs markers answer` (the answer replaces the marker, the change is shown, `doccheck` runs) and `markers pass` (to another role, with a note); a JSON output checked for every script the app reads.
+3. The viewer: projects, overview, documents with their diagrams drawn, open questions, the doctor's trend, security counts, the report, and the menu bar. No model calls.
+4. The actions: answering questions, gate review and approval, fixes, the client's scope decisions, the profile; **Continue in Claude** for the steps that need a model.
+5. The API-key path: the Agent SDK with the plugin loaded, `AskUserQuestion` as forms, a hard cost limit per run.
+6. KeelWright panels inside Claude conversations (MCP Apps), only if step 1 shows Claude's own forms fall short.
+
 ## 10. Open questions
 
 - **Static analysis** — Semgrep as an optional tool (7.7), or also offered as a gap for projects without one; its community rules' licence allows local use, to be confirmed for anything hosted (Phase 5).
@@ -976,5 +988,7 @@ Examples from building the steps:
 - **Cost of the decision packs** (4.8) — researching the whole candidate list and refreshing it every 90 days; whether refreshes should be staggered, or a pack refreshed only when a project needs it.
 - **Toolchains after `go`, `dotnet` and `jvm`** — PHP, Ruby and Elixir stay `other` (a setup document, 5.5) until a real project needs one.
 - **Role outputs in Confluence** — whether `publish` (5.6) includes `docs/pm/`.
+- **Claude Code from the app on the user's plan** — whether an app may run the user's own installed Claude Code (`claude -p`) on their subscription; until Anthropic confirms it, the app hands steps to Claude Desktop or uses an API key (Phase 5).
+- **The hand-off to Claude Desktop** — whether Claude Desktop can be opened on a folder with a command ready, or the app copies the command and opens Claude (Phase 5).
 
 Name decided: **KeelWright** — a wright is a builder; a keel is what keeps a vessel stable and on course.

@@ -9,8 +9,8 @@ import * as Scope from './scope.mjs';
 import {
   DOCUMENT_KEYS,
   MODES,
+  KNOWN_TOOLCHAINS,
   PROJECT_TYPES,
-  TOOLCHAINS,
   SATISFIED,
   alwaysDocuments,
   downstreamOf as downstreamIn,
@@ -315,12 +315,47 @@ export function setInput(state, input) {
   state.input = input;
 }
 
+const isObj = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
+const isText = (v) => typeof v === 'string' && v.trim() !== '';
+const isTextList = (v) => Array.isArray(v) && v.every(isText);
+const DECISION_PACK = /^[a-z0-9][a-z0-9-]*@\d{4}-\d{2}-\d{2}$/;
+
+// A chosen option (spec 4.3): what was chosen, the alternatives compared, why, and the decision
+// pack and ADR behind it. There is no rule number and no keep / remove / swap against a default:
+// every layer is chosen per project.
+function checkChoice(where, c, { layer = false } = {}) {
+  if (!isObj(c)) fail(`${where} must be an object`);
+  if ('rule' in c) fail(`${where} has no rule: the choice is weighed per project, not picked by rule (spec 4.3)`);
+  if ('decision' in c) fail(`${where} has no keep / remove / swap / add decision: there is no default to deviate from (spec 4.3)`);
+  if ('choice' in c && !isText(c.choice)) fail(`${where}.choice must be text ("none" for a layer left out)`);
+  if ('compared' in c && !isTextList(c.compared)) fail(`${where}.compared must be a list of the alternatives compared`);
+  if ('reason' in c && !isText(c.reason)) fail(`${where}.reason must be text`);
+  if ('decisionPack' in c && !DECISION_PACK.test(c.decisionPack)) fail(`${where}.decisionPack must be <pack id>@<researchedAt>, e.g. web-framework@2026-12-20`);
+  if (layer && 'adr' in c && !/^\d{4}$/.test(c.adr)) fail(`${where}.adr must be the ADR's number, e.g. "0003"`);
+  if (layer && 'hard' in c && typeof c.hard !== 'boolean') fail(`${where}.hard must be true or false`);
+}
+
+function checkStackPatch(patch) {
+  if ('toolchain' in patch && !KNOWN_TOOLCHAINS.includes(patch.toolchain)) fail(`unknown toolchain "${patch.toolchain}" (toolchains: ${KNOWN_TOOLCHAINS.join(', ')})`);
+  if ('primary' in patch) checkChoice('primary', patch.primary);
+  if ('layers' in patch) {
+    if (!isObj(patch.layers)) fail('layers must be an object keyed by decision id');
+    for (const [id, c] of Object.entries(patch.layers)) {
+      if (!/^[a-z0-9][a-z0-9-]*$/.test(id)) fail(`layer "${id}" must be a decision id (lowercase, dashes), e.g. hosting`);
+      checkChoice(`layers.${id}`, c, { layer: true });
+    }
+  }
+  if ('preferences' in patch) {
+    const p = patch.preferences;
+    if (!isObj(p) || !/^\d{4}-\d{2}-\d{2}$/.test(p.date ?? '') || !isTextList(p.used ?? null)) fail('preferences must be { "date": "YYYY-MM-DD", "used": ["<entry as team show lists it>", …] }');
+  }
+}
+
 export function mergeStack(state, patch) {
   if (typeof patch !== 'object' || patch === null || Array.isArray(patch)) fail('stack must be a JSON object');
+  checkStackPatch(patch);
   // Nested objects (versions, packs, layers) are merged key by key, so a step can add a few
   // versions without restating the others.
-  const isObj = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
-  if ('toolchain' in patch && !TOOLCHAINS.includes(patch.toolchain)) fail(`unknown toolchain "${patch.toolchain}" (toolchains: ${TOOLCHAINS.join(', ')})`);
   for (const [k, v] of Object.entries(patch)) {
     state.stack[k] = isObj(v) && isObj(state.stack[k]) ? { ...state.stack[k], ...v } : v;
   }
