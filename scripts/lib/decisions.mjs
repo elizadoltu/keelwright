@@ -14,6 +14,7 @@ import { join } from 'node:path';
 import { placeholders, wordCount } from './doccheck.mjs';
 import { parseFrontMatter, sectionBodies, SOURCE_KINDS } from './packs.mjs';
 import { TOOLCHAINS } from './pipeline.mjs';
+import { signalSpecProblem } from './signals.mjs';
 
 export const MAX_AGE_DAYS = 90;
 export const BASE_WORDS = 1000;
@@ -25,7 +26,6 @@ export const CRITERION_KINDS = { capability: ['full', 'partial', 'none'], degree
 // Every toolchain a candidate may need (spec 4.4). Those KeelWright scaffolds are TOOLCHAINS in
 // pipeline.mjs except `editor`; the rest get a setup document (spec 5.5).
 export const KNOWN_TOOLCHAINS = ['node', 'python', 'dart', 'rust', 'go', 'dotnet', 'jvm', 'godot', 'editor', 'other'];
-export const SIGNAL_SPEC = /^(npm|pypi|crates|pub|go|nuget|maven|github):\S+$/;
 const NONE = new Set(['—', '–', '-', '']);
 
 // Ranking language: a pack describes, the project decides (spec 4.8, "Never a winner").
@@ -215,7 +215,10 @@ export function validateDecisionPack(text) {
     if (b.facts.Toolchain?.value && !NONE.has(toolchain) && !KNOWN_TOOLCHAINS.includes(toolchain)) issues.push(`${where}: toolchain "${toolchain}" must be one of ${KNOWN_TOOLCHAINS.join(', ')}, or —`);
     const signals = String(b.facts.Signals?.value ?? '').replace(/`/g, '');
     if (b.facts.Signals?.value && !NONE.has(signals.trim())) {
-      for (const spec of signals.split(',').map((s) => s.trim()).filter(Boolean)) if (!SIGNAL_SPEC.test(spec)) issues.push(`${where}: signal "${spec}" must be <registry>:<name> (npm, pypi, crates, pub, go, nuget, maven, github), or —`);
+      for (const spec of signals.split(',').map((s) => s.trim()).filter(Boolean)) {
+        const problem = signalSpecProblem(spec);
+        if (problem) issues.push(`${where}: signal "${spec}" ${problem}`);
+      }
     }
 
     const rated = new Set();

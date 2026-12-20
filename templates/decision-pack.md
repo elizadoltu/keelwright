@@ -45,7 +45,7 @@ Rules for this document:
 | Stack packs | <the stack pack ids a project using it needs, or —> | |
 | Licence | <licence> | S1 |
 | Cost | <pricing model and the plan limits that matter> | S1 |
-| Signals | <package specs for the maturity signals, e.g. npm:astro, github:withastro/astro; — for a hosted service> | |
+| Signals | <specs the maturity signals are measured from, e.g. npm:astro, github:withastro/astro; status:<host> for a hosted service's status page; — when there is none> | |
 
 | Criterion | Rating | Evidence | Sources |
 |---|---|---|---|
