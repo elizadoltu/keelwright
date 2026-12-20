@@ -4,7 +4,7 @@
 |---|---|
 | **Name** | KeelWright (package / plugin id: `keelwright`) |
 | **Type** | Claude Code plugin (later: KeelWright for Mac, a desktop app in front of it) |
-| **Status** | Phases 1–3 built (version 0.5.0) / Phase 4 (choosing instead of defaulting, desktop apps, role skills) designed / Phase 5 (KeelWright for Mac) direction decided (3), not started |
+| **Status** | Phases 1–3 built / Phase 4 (choosing instead of defaulting, desktop apps, role skills) in progress: build steps 1–6 done (version 0.6.0) / Phase 5 (KeelWright for Mac) direction decided (3), not started |
 | **Commands** | `/start` (routing), `/kickoff` (greenfield), `/adopt` (brownfield, with audit mode), `/doctor` (health and security), `/profile`, and the role skills (5.8) — invoked as `/keelwright:<command>`, since plugin commands are namespaced |
 | **Last updated** | 2026-12-20 |
 
