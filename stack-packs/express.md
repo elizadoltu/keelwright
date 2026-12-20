@@ -3,7 +3,7 @@ id: express
 name: Express
 packages: [express]
 major: 5
-researchedAt: 2026-11-16
+researchedAt: 2026-12-20
 status: draft
 ---
 
@@ -11,123 +11,178 @@ status: draft
 
 ## Summary
 
-Express is the minimal HTTP server framework for Node.js: an app is a stack of middleware functions and routers that handle requests and write responses. This pack covers Express 5 (resolved 5.3.0). Express 5 requires Node.js 18 or higher, forwards rejected promises from async handlers to error middleware, and switches route matching to path-to-regexp v8 syntax [S1][S5].
+Express is the minimal HTTP server framework for Node.js. An app is an ordered stack of middleware functions and routers that handle requests and write responses [S13]. This pack covers Express 5 (resolved 5.3.0, the latest release at research time [S6]). Express 5 is the ACTIVE line and needs Node.js 18 or higher; 4.x is in maintenance until its end of life on December 31, 2027 [S14][S16]. Express 5 forwards rejected promises to error middleware and uses a new route path syntax [S1].
 
 ## Project structure
 
-- The official generator (`npx express-generator`) produces `app.js` (the application), `bin/www` (the startup script), `routes/` (route modules), `views/` (templates) and `public/` (static assets). The docs say this structure is only one option and can be changed [S11]. The generator page makes no claim about Express 5 compatibility, so check its output against the migration guide before relying on it [S11][S1].
-- Split routes into modules with `express.Router()`. Each router is a "mini-app" with its own middleware and routes; the module exports the router and the app mounts it with `app.use('/birds', birds)` [S5]. Use `app.route(path)` to group the methods for one path [S5]. A sub-router does not see parent route parameters unless it is created with `express.Router({ mergeParams: true })` [S5].
-- Keep building the app separate from starting it. `app.listen()` is only a shortcut for `http.createServer(app).listen(...)` and returns the `http.Server` [S10], so export the configured `app` from one module (e.g. `src/app.js`) and call `listen` in a separate entry (e.g. `src/server.js` or `bin/www`) [S11][S10]. Tests then import the app without opening a port [S12].
-- Order inside the app module: settings (`app.set`, `app.disable`), security and parsing middleware, routers, a 404 handler, then error handlers. The 404 and error handlers go after all other `app.use` and route calls [S2][S4].
+- Keep building the app separate from starting it. `app.listen()` is a shortcut for `http.createServer(app)` plus `server.listen`, and it returns the `http.Server` [S10]. Export the configured `app` from `src/app.ts` (or `.js`) and call `listen` in `src/server.ts`. Tests then import the app without opening a port [S19]. The generator follows the same split with `app.js` and `bin/www` [S11].
+- Split routes into modules with `express.Router()`. A router is a "mini-app": the module exports it and the app mounts it with `app.use('/birds', birds)` [S5]. Use `app.route(path)` to chain the methods of one path [S5].
+- A router does not see its parent's route parameters unless it is created with `express.Router({ mergeParams: true })` [S5][S9].
+- Middleware runs in the order it is added [S10][S13]. Order the app module like this: settings (`app.set`, `app.disable`), security and parsing middleware, routers, a 404 handler, then error handlers [S2][S4].
+- Static files: `express.static(root)` serves a folder such as `public/` [S9]. The generator's layout (`routes/`, `views/`, `public/`) is "just one of many ways" to structure an app [S11].
 
 ## Naming
 
-- Route modules are named after the resource they serve and mounted at its path (`routes/users.js` → `app.use('/users', users)`) [S5][S11].
-- Route parameter names must be valid JavaScript identifiers, or quoted (`:"user-name"`) [S1][S5].
-- Wildcards must be named: `/*splat`, or `/{*splat}` to also match the root path [S1].
-- Use the pluralized request helpers `req.acceptsCharsets()`, `req.acceptsEncodings()`, `req.acceptsLanguages()`; the singular forms are removed [S1].
+- Name route modules after the resource and mount them at its path, e.g. `routes/users.ts` mounted with `app.use('/users', users)` [S5][S11].
+- Route parameter names must be valid JavaScript identifiers; quote other names, as in `:"user-name"` [S5].
+- Name wildcards: `/*splat`, or `/{*splat}` to also match the root path. The value is an array of segments [S1][S5].
+- Use the plural request helpers `req.acceptsCharsets()`, `req.acceptsEncodings()` and `req.acceptsLanguages()`. The singular forms are removed [S1].
 - Do not keep the default session cookie name; use a generic one such as `sessionId` [S2].
 
 ## Testing
 
-- Test HTTP behaviour with supertest: `request(app)` accepts an Express app or `http.Server` and binds a temporary port if it is not listening, so tests never manage ports. Chain `.expect()` for status, headers and body, or `await` the request and assert on the response. `request.agent(app)` keeps cookies between requests, which is how to test sessions and login flows [S12].
-- The migration guide recommends running the automated test suite before and after upgrading to Express 5 to surface removed methods [S1]; integration tests through `request(app)` are what exercise middleware order, route syntax and error handlers.
-- Test the error path explicitly: an async handler that rejects must reach the error middleware and produce the status set from `err.status`/`err.statusCode` [S4].
-- Keep business logic out of handlers (see Conventions) so it can be unit-tested with the project's test runner without Express at all.
+- Test HTTP behaviour with supertest. Express's own test suite uses `supertest` with `mocha` [S17]. `request(app)` accepts an `http.Server` or a function and binds an ephemeral port if the server is not listening, so tests never manage ports [S19].
+- Chain `.expect(status)`, `.expect(field, value)` and `.expect(body)`, or `await` the request and assert on `response.status`, `response.headers` and `response.body` [S19]. `request.agent(app)` keeps cookies between requests, which is how to test sessions and login flows [S19].
+- Test the error path: a handler that throws or rejects must reach the error middleware, which sets the status from `err.status` or `err.statusCode` [S4].
+- When upgrading from Express 4, the migration guide says to run the automated tests first to see what fails [S1].
+- Keep business logic out of handlers (see Conventions) so the project's test runner can unit-test it without Express.
 
 ## Linting and formatting
 
-- Express has no official linter or formatter configuration; use the project's general JavaScript/TypeScript setup.
-- With TypeScript, the type-checked rules `@typescript-eslint/no-floating-promises` and `@typescript-eslint/no-misused-promises` (both in `recommended-type-checked`) catch promises that are neither awaited nor returned [S13]. This matters in Express 5 because a promise chain that is not returned from the handler, and has no `.catch(next)`, goes unhandled and can crash the process [S4].
-- For handlers defined outside the route call, annotate parameter types (`Request<{ userId: string }>`); inline route paths infer them [S5].
-- Run `node --trace-sync-io` in development or tests to warn about synchronous APIs that block the event loop [S3].
+- Express has no official linter or formatter configuration. Its security guide recommends static analysis with ESLint, and `recheck` or `eslint-plugin-redos` to find regular expressions open to ReDoS [S2]. Use the project's general JavaScript or TypeScript setup.
+- With TypeScript, the type-checked rule `@typescript-eslint/no-floating-promises` (in `recommended-type-checked`) reports promises that are not awaited, returned or caught [S20]. This matters because Express only sees a promise the handler returns; an unreturned chain without `.catch(next)` goes unhandled and can crash the process [S4].
+- Express does not bundle types. Install `@types/express` and `@types/node` as dev dependencies, and type untyped middleware with its own `@types/*` package [S12]. Route paths written inline type `req.params`; separately defined handlers need `Request<{ userId: string }>` [S5].
+- Run `node --trace-sync-io` in development or tests to find synchronous I/O in request paths; not in production [S3][S21].
 
 ## Security
 
-- Use only maintained Express versions and check the security updates page [S2]. Express 5.3.0 upgraded `qs`, `proxy-addr` and `body-parser` for several CVEs, and invalid body-parser `limit` values now throw at setup instead of silently disabling size checks [S6].
-- Add Helmet: `app.use(helmet())` sets `Content-Security-Policy`, `Strict-Transport-Security`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` and `Cross-Origin-Resource-Policy`, and removes `X-Powered-By` [S2]. Without Helmet, at least call `app.disable('x-powered-by')`; the header is on by default [S2][S10].
-- Replace the default 404 and error responses with your own handlers to reduce fingerprinting [S2]. The default error handler sends `err.stack` as the body unless `NODE_ENV=production` [S4].
-- Terminate TLS (for example at Nginx) for any app handling sensitive data [S2].
-- Validate all input. Never pass an unvalidated URL to `res.redirect()` or `res.location()`; check the host against an allowlist first (open redirect) [S2]. Use parameterized queries against SQL injection [S2].
-- Body parsers limit bodies to `"100kb"` by default and `express.urlencoded` to 1000 parameters [S9]; raise limits per route only where needed. `extended` now defaults to `false` [S1][S9].
-- Cookies: set `secure` and `httpOnly`, and scope `domain`, `path` and `expires` [S2]. `express-session`'s default in-memory store is not for production; use a compatible external store [S2]. `cookie-session` keeps the whole session in the client-visible cookie, so use it only for small, non-sensitive data [S2].
-- Rate-limit login endpoints by consecutive failures per username and IP and by total failures per IP, e.g. with `rate-limiter-flexible` [S2].
-- `trust proxy` defaults to `false`. Behind a reverse proxy, set it to the number of hops or the proxy addresses, not `true`, unless the last trusted proxy overwrites `X-Forwarded-For`, `X-Forwarded-Host` and `X-Forwarded-Proto`; otherwise clients can spoof `req.ip`, `req.protocol` and `req.hostname` [S8][S10].
-- `express.static` ignores dotfiles by default in Express 5; opt in only for specific paths such as `/.well-known` [S1].
-- Run `npm audit` (or Snyk `snyk test`) to scan dependencies [S2].
+- Use a supported version: only the latest release of each major line is supported [S14]. Express 5.3.0 fixed CVEs in `qs`, `proxy-addr` and `body-parser`; an invalid body-parser `limit` now throws at startup instead of silently disabling size checks [S6].
+- Add Helmet: `app.use(helmet())` sets headers such as `Content-Security-Policy`, `Strict-Transport-Security`, `X-Content-Type-Options`, `X-Frame-Options` and `Referrer-Policy`, and removes `X-Powered-By` [S2]. Without Helmet, call `app.disable('x-powered-by')`; the header is on by default [S2][S10].
+- Replace the default 404 and error responses to reduce fingerprinting [S2]. Outside production, the default error handler sends `err.stack` as the body [S4].
+- Use TLS for sensitive data; the docs recommend terminating it at Nginx [S2].
+- Validate all input. Check a user-supplied URL's host against an allowlist before `res.redirect()` or `res.location()` [S2]. Use parameterized queries against SQL injection [S2].
+- Body parsers default to `limit: "100kb"`, and `express.urlencoded` to `parameterLimit: 1000` and `extended: false` [S9][S1]. Only the first body parser that runs reads the body, so mount a route-specific parser with a higher limit before the global one [S13].
+- Cookies: set `secure`, `httpOnly`, `domain`, `path` and `expires` [S2]. `express-session`'s default in-memory store is not for production. `cookie-session` puts the whole session in the client-visible cookie, so keep it small and non-sensitive [S2].
+- Rate-limit logins by consecutive failures per user name and IP, and by total failures per IP, e.g. with `rate-limiter-flexible` [S2].
+- `trust proxy` defaults to `false`. Behind proxies, set it to the hop count, the proxy addresses or a preset (`loopback`, `linklocal`, `uniquelocal`). Use `true` only if the last trusted proxy removes or overwrites `X-Forwarded-For`, `X-Forwarded-Host` and `X-Forwarded-Proto`; otherwise clients can spoof `req.ip`, `req.hostname` and `req.protocol` [S8][S10].
+- `express.static` ignores dotfiles and hidden directories by default; allow them only where needed, e.g. a mount scoped to `/.well-known` with `dotfiles: "allow"` [S1].
+- Scan dependencies with `npm audit` or `snyk test` [S2][S25].
 
 ## Performance pitfalls
 
-- Run with `NODE_ENV=production`: it enables view caching and less verbose errors, and the docs estimate about a threefold improvement [S3][S10].
+- Run with `NODE_ENV=production`. It caches view templates and makes error messages less verbose; the docs report about a threefold improvement [S3][S10].
 - Avoid synchronous functions in request paths; they are acceptable only at startup [S3].
-- `console.log`/`console.error` are synchronous when writing to a terminal or file; use `debug` for debugging output and a logger such as Pino for application logs [S3].
-- Offload CPU-bound work (image processing, cryptography, large parsing) to a fixed worker-thread pool such as `piscina` [S3].
-- Use `compression()` middleware, or compress at the reverse proxy for high-traffic sites [S3].
-- Do not handle `uncaughtException` to keep the process running, and do not use `domain`; crash and let the process manager restart [S3].
-- Keep the process stateless so it can run in a cluster: sessions and shared state belong in a datastore such as Redis [S3].
+- `console.log` and `console.error` can be synchronous. Use `debug` for debugging output and Pino for application logs [S3].
+- Offload CPU-bound work (image processing, large payload parsing, cryptography) to a worker-thread pool such as `piscina` [S3].
+- Compress with `compression()` middleware, or at the reverse proxy for high-traffic sites [S3].
+- On Node.js 26.7.0 or later, stop work for disconnected clients by checking `req.signal` [S3].
+- Do not handle `uncaughtException` to keep running, and do not use the deprecated `domain` module [S3].
+- Keep processes stateless so they can be clustered; put sessions and shared state in a store such as Redis [S3].
 
 ## CI/CD and release
 
-- Run the test suite and a dependency audit (`npm audit`) in CI [S1][S2].
-- Deploy behind a reverse proxy or load balancer (Nginx, HAProxy) that handles TLS, caching, static files and compression [S3][S2].
-- Use a process manager or systemd with automatic restart (`Restart=always`) and `Environment=NODE_ENV=production` [S3].
-- Implement graceful shutdown: on `SIGTERM`, stop accepting connections with `server.close()`, let in-flight requests finish, close database connections, then exit [S7].
-- Expose liveness and readiness health checks for the load balancer or orchestrator [S7].
-- Handle `app.listen` errors in its callback: in Express 5, errors such as `EADDRINUSE` are passed to the callback instead of being thrown [S1][S10].
+- Run the test suite and `npm audit` in CI [S1][S2]. `--audit-level` sets the minimum severity that fails the command [S25].
+- Use the latest Node.js LTS [S3]. Deploy behind a reverse proxy or load balancer (Nginx, HAProxy) for TLS, caching, static files and compression [S2][S3].
+- Restart on crash with an init system such as systemd (`Restart=always`, `Environment=NODE_ENV=production`), optionally with a process manager [S3].
+- On `SIGTERM`, stop accepting connections with `server.close()`, let in-flight requests finish, close database connections, then exit. Expose liveness and readiness checks for the orchestrator [S7].
+- In Express 5, `app.listen` passes start errors such as `EADDRINUSE` to its callback instead of throwing [S1][S10].
+- Tracing: from `router` 2.3.0, Express 5 publishes the `node:diagnostics_channel` tracing channel `express.router.request` for every middleware and handler, usable for latency logs and OpenTelemetry spans. Make sure the lockfile resolves `router` 2.3.0 or later; Node.js 18.19 or later is required [S15].
 
 ## Conventions
 
-- **Clean Architecture.** Express belongs to the outermost layer (frameworks and drivers / interface adapters). Routers and handlers in `routes/` (or `http/`) translate HTTP to calls on use cases in a framework-free `domain/` or `services/` layer; domain code must not import `express` or receive `req`/`res`. Dependencies point inward: routes → use cases → domain. Express's design supports this because a router is a self-contained mini-app that only needs to be mounted [S5].
-- **Atomic Design.** Not applicable: Express renders no component tree. Server-rendered views in `views/` belong to whichever template or UI pack the project uses [S11].
-- **Humble Object.** Handlers are the humble objects: read input from `req.params`, `req.query` and `req.body`, call a use case, map the result or error to `res.status(...).json(...)`. Let errors propagate (Express 5 forwards rejected promises) to a central error middleware that maps domain errors to status codes [S1][S4]. Keep `app.listen` and signal handling in the entry file, so the app module stays testable with supertest [S10][S12].
+- **Clean Architecture.** Express is the outer layer (frameworks and drivers, interface adapters). Routers and handlers in `src/routes/` (or `src/http/`) translate HTTP into calls on use cases in framework-free modules such as `src/domain/` or `src/services/`. Domain code never imports `express` or receives `req` and `res`. Dependencies point inward: routes, then use cases, then domain. Express supports this because a router is a self-contained mini-app that only needs mounting [S5].
+- **Atomic Design.** Not applicable: Express renders no component tree. Server-rendered templates belong to the view or UI pack the project uses [S11].
+- **Humble Object.** Handlers are the humble objects. They read `req.params`, `req.query` and `req.body`, call a use case, and map the result to `res.status(...).json(...)`. Errors propagate (Express 5 forwards rejected promises) to one error middleware that maps domain errors to status codes [S1][S4]. `src/server.ts` keeps `app.listen` and signal handling, so `src/app.ts` stays testable with supertest [S10][S19].
 
 ## Version notes
 
-- **Requirements:** Node.js 18 or higher [S1]. Codemods: `npx codemod@latest @expressjs/v5-migration-recipe` [S1].
-- **Route syntax (path-to-regexp v8):** named wildcards (`/*splat`, `/{*splat}`); `?` optional parameters replaced by braces (`/:file{.:ext}`); no regular expressions inside string paths (use arrays of paths); `()[]?+!` must be escaped [S1][S5].
-- **Async:** rejected promises and errors thrown in async handlers go to error middleware as if `next(err)` was called; manual `.catch(next)` wrappers are no longer needed [S1][S4].
-- **Removed:** `app.del()` (use `app.delete()`), `app.param(fn)`, `req.param(name)`, `res.json(obj, status)`, `res.jsonp(obj, status)`, `res.send(obj, status)`, `res.send(status)` (use `res.sendStatus()`), `res.sendfile()` (use `res.sendFile()`), `res.redirect(url, status)` (now `res.redirect(status, url)`), the `'back'` magic string, `hidden`/`from` options of `express.static` and `res.sendFile`, `express.static.mime` [S1].
-- **Changed behaviour:** `req.body` is `undefined` when not parsed; `req.query` is a read-only getter and the default parser is `simple`; `req.host` keeps the port; `req.params` has a null prototype, wildcards are arrays and unmatched parameters are omitted; `res.status()` throws outside 100–999; `res.vary()` throws without a field; `res.clearCookie` ignores `maxAge`/`expires`; `express.urlencoded` `extended` defaults to `false`; `express.static` `dotfiles` defaults to `"ignore"`; `router.param` rejects arrays; `.js` is served as `text/javascript` [S1].
-- **Debug namespaces** moved to `router`, `router:layer`, `router:route` [S1].
-- **5.x releases:** 5.1.0 added an ETag option to `res.sendFile`; 5.2.0 shipped a query-parser change that 5.2.1 fully reverted; 5.3.0 fixed CVEs in `qs`, `proxy-addr` and `body-parser`, made `content-type` keep existing parameters and `content-disposition` leave valid token filenames unquoted (check tests that compare exact header bytes), and the default error handler now logs the full error object [S6].
+- **Requirements:** Node.js 18 or higher [S1][S14]. To run `.ts` files directly, Node.js 22.18.0 or higher (or 23.6.0 on the v23 line) and TypeScript 5.8 or higher [S12]; type stripping is stable from Node.js 24.12.0 and 25.2.0 and does not support enums, namespaces with runtime code or parameter properties [S22].
+- **Upgrading from 4.x:** `npx codemod@latest @expressjs/v5-migration-recipe` runs all official codemods. Path syntax changes still need manual review [S1][S16].
+- **Route syntax:** wildcards must be named (`/*splat`, `/{*splat}`). Optional `?` is replaced by braces (`/:file{.:ext}`). Regular-expression characters in string paths are gone; use an array of paths. Escape `()[]?+!` with `\` [S1][S5].
+- **Async:** errors thrown in `async` handlers and rejected promises reach error middleware as if `next(err)` was called [S1][S4].
+- **Removed:** `app.del()` (use `app.delete()`), `app.param(fn)`, `router.param(fn)`, `req.param(name)`, `res.json(obj, status)`, `res.jsonp(obj, status)`, `res.send(body, status)`, `res.send(status)` (use `res.sendStatus()`), `res.sendfile()` (use `res.sendFile()`), `res.redirect(url, status)` (now `res.redirect(status, url)`), the `'back'` redirect string (use `req.get('Referrer') || '/'`), the `hidden` and `from` options, and `express.static.mime` (use `mime-types`) [S1].
+- **Changed:** `req.body` is `undefined` when unparsed; `req.query` is a read-only getter and the default `query parser` is `"simple"`; `req.host` keeps the port; `req.params` has a null prototype and omits unmatched parameters; `res.status()` throws outside 100–999; `res.vary()` throws without a field; `res.clearCookie` ignores `maxAge` and `expires`; `.js` is served as `text/javascript`; debug namespaces are now `router`, `router:layer` and `router:route` [S1][S10].
+- **5.x releases:** 5.2.0 shipped a query-parser change that 5.2.1 fully reverted. 5.3.0 upgraded `qs`, `proxy-addr` and `body-parser` for CVEs. It also keeps existing `Content-Type` parameters in `res.send()` and stops quoting valid token filenames in `Content-Disposition`, so check tests that compare exact header bytes. The default error handler now logs the full error object [S6].
+
+## Scaffold
+
+### Generator
+
+None. The documented generator, `npx express-generator` [S11], writes `express: '~4.17.1'` into the new `package.json` and defaults to the jade view engine [S18], so it creates an Express 4 app. Start from minimal files instead:
+
+1. `npm init -y` writes `package.json` without the questionnaire [S23].
+2. `npm install express@5.3.0` installs the resolved version (the `npm install name@version` form) [S24][S12].
+3. TypeScript: `npm install --save-dev typescript @types/express @types/node`, with the Installing page's `tsconfig.json` (`"noEmit": true`, `"erasableSyntaxOnly": true`, `"verbatimModuleSyntax": true`, `"module": "nodenext"`) [S12]. The TypeScript pack owns that file.
+4. `npm install supertest --save-dev` for HTTP tests [S19].
+5. Write `src/app.ts`, which creates, configures and exports the app, and `src/server.ts`, which imports it and calls `app.listen` with an error-handling callback [S10][S12]. JavaScript projects use the same files with `.js`.
+
+### Files
+
+| File | Kind | Must contain | Sources |
+|---|---|---|---|
+| `package.json` | config | `"express"` | S12, S24 |
+| `src/app.ts` or `src/app.js` | other | `express()` | S10, S12 |
+| `src/server.ts` or `src/server.js` | other | `.listen(` | S10, S1 |
+
+### Tasks
+
+| Task | Command | Sources |
+|---|---|---|
+| dev | `node --watch --env-file-if-exists=.env src/server.ts` | S21, S12 |
+
+### Machine
+
+None. Express needs only Node.js and npm (Node.js 18 or higher; 22.18.0 or higher to run `.ts` files directly) [S12].
+
+### On edit
+
+None. Express is not a formatter or linter.
+
+### CI
+
+Run CI on a Node.js LTS version that satisfies the requirements above [S3][S12]. Add `npm audit --audit-level=high` [S25]. Express itself needs no service container, browser or build artifact; when Node.js runs the TypeScript directly there is no build step, and `npx tsc` type-checks [S12].
 
 ## Rules
 
 | ID | Rule | Enforce with | Sources |
 |---|---|---|---|
-| EXPRESS-01 | Export the configured `app` from its own module and call `app.listen()` only in a separate entry file; tests import the app. | review | S10, S11, S12 |
-| EXPRESS-02 | Write route paths in Express 5 syntax: named wildcards (`/*splat` or `/{*splat}`), braces for optional segments, arrays of paths instead of regex in strings; no `?` optional parameters. | test: supertest route tests | S1, S5 |
-| EXPRESS-03 | Do not use removed v4 APIs: `app.del`, `req.param`, `res.sendfile`, `res.send(status)`, `res.json(obj, status)`, `res.redirect(url, status)`, `'back'` redirects; run the v5 migration codemods on upgrade. | ci: npx codemod@latest @expressjs/v5-migration-recipe | S1 |
-| EXPRESS-04 | Write handlers as `async` functions that return or await every promise; never leave a promise chain unreturned without `.catch(next)`, and do not add manual async wrappers. | lint: typescript-eslint @typescript-eslint/no-floating-promises | S1, S4, S13 |
-| EXPRESS-05 | Register a custom 404 handler and a four-argument `(err, req, res, next)` error handler after all routes; the error handler delegates with `next(err)` when `res.headersSent` and never sends `err.stack` to clients. | test: supertest error-path tests | S2, S4 |
-| EXPRESS-06 | Apply `helmet()` as early middleware; if Helmet is not used, call `app.disable('x-powered-by')`. | review | S2, S10 |
-| EXPRESS-07 | Validate redirect targets against an allowlist of hosts before calling `res.redirect()` or `res.location()` with user input. | review | S2 |
-| EXPRESS-08 | Set `trust proxy` to the hop count or proxy addresses of the real deployment, never `true` unless the last proxy overwrites the `X-Forwarded-*` headers. | review | S8, S10 |
-| EXPRESS-09 | Keep body-parser limits at their defaults (`limit: "100kb"`, `parameterLimit: 1000`) unless a route needs more, and raise them only on that route; enable `extended: true` only when nested form data is required. | review | S1, S9, S6 |
-| EXPRESS-10 | Session cookies use a non-default name, `secure: true` and `httpOnly: true`; `express-session` uses an external store, never the default memory store, in production. | review | S2 |
-| EXPRESS-11 | Rate-limit authentication endpoints by failed attempts per username+IP and per IP. | review | S2 |
-| EXPRESS-12 | Run in production with `NODE_ENV=production`. | config: NODE_ENV=production | S3, S10 |
-| EXPRESS-13 | No synchronous I/O and no `console.log` logging in request handlers; use async APIs and a logger such as Pino. | test: node --trace-sync-io | S3 |
-| EXPRESS-14 | Do not register `process.on('uncaughtException')` to keep serving, and do not use `domain`; let the process crash and restart under a process manager. | review | S3 |
-| EXPRESS-15 | Handle `SIGTERM` with `server.close()`, close database connections, and expose liveness and readiness endpoints. | review | S7 |
-| EXPRESS-16 | Handle server start errors (such as `EADDRINUSE`) in the `app.listen` callback's `error` argument. | review | S1, S10 |
-| EXPRESS-17 | Guard against `req.body` being `undefined` and never assign to `req.query`; mount a body parser before routes that read the body. | test: supertest request tests | S1 |
-| EXPRESS-18 | Run `npm audit` in CI and stay on the latest Express 5 minor. | ci: npm audit | S2, S6 |
+| EXPRESS-01 | `src/app.*` creates, configures and exports the app without listening; only `src/server.*` calls `app.listen()`. Tests import the app. | review | S10, S11, S19 |
+| EXPRESS-02 | Test routes, middleware order and error handlers through supertest `request(app)`, never against a fixed port; use `request.agent(app)` for cookie and session flows. | test: supertest request(app) | S17, S19 |
+| EXPRESS-03 | Write route paths in Express 5 syntax: named wildcards (`/*splat`, `/{*splat}`), braces for optional segments, arrays instead of regular-expression characters, and escaped `()[]?+!`. | test: supertest route tests | S1, S5 |
+| EXPRESS-04 | Do not use APIs removed in v5 (`app.del`, `req.param`, `res.sendfile`, `res.send(status)`, `res.json(obj, status)`, `res.redirect(url, status)`, `'back'` redirects, `express.static.mime`); upgrade v4 code with `npx codemod@latest @expressjs/v5-migration-recipe`. | review | S1 |
+| EXPRESS-05 | Write handlers as `async` functions that await or return every promise; no manual async-error wrappers, and an unreturned promise chain ends in `.catch(next)`. | lint: typescript-eslint @typescript-eslint/no-floating-promises | S1, S4, S20 |
+| EXPRESS-06 | Register a custom 404 handler and a four-argument `(err, req, res, next)` error handler after all routes; the error handler calls `next(err)` when `res.headersSent` and never sends `err.stack` to clients. | test: supertest error-path tests | S2, S4, S13 |
+| EXPRESS-07 | Apply `helmet()` before the routers; without Helmet, call `app.disable('x-powered-by')`. | test: supertest header assertions | S2, S10 |
+| EXPRESS-08 | Check the host of any user-supplied URL against an allowlist before `res.redirect()` or `res.location()`. | review | S2 |
+| EXPRESS-09 | Set `trust proxy` to the deployment's hop count, proxy addresses or preset names; use `true` only when the last proxy overwrites the `X-Forwarded-*` headers. | config: app.set('trust proxy') | S8, S10 |
+| EXPRESS-10 | Keep body-parser defaults (`limit: "100kb"`, `parameterLimit: 1000`, `extended: false`); raise a limit only on the route that needs it, mounted before the global parser. | review | S1, S9, S13 |
+| EXPRESS-11 | Treat `req.body` as possibly `undefined` and never assign to `req.query`; mount a body parser before routes that read the body. | test: supertest request tests | S1, S9 |
+| EXPRESS-12 | Session cookies use a non-default name with `secure`, `httpOnly`, `domain`, `path` and `expires` set; `express-session` uses an external store in production. | review | S2 |
+| EXPRESS-13 | Rate-limit authentication endpoints by failed attempts per user name and IP and per IP, e.g. with `rate-limiter-flexible`. | review | S2 |
+| EXPRESS-14 | Regular expressions applied to request input are checked for ReDoS. | lint: eslint-plugin-redos | S2 |
+| EXPRESS-15 | Production runs with `NODE_ENV=production`. | config: NODE_ENV=production | S3, S10 |
+| EXPRESS-16 | No synchronous I/O and no `console.log` logging in request paths; use async APIs, `debug` and a logger such as Pino. | test: node --trace-sync-io | S3, S21 |
+| EXPRESS-17 | Never register `process.on('uncaughtException')` to keep serving, and never use `domain`; crash and let systemd or a process manager restart the app. | review | S3 |
+| EXPRESS-18 | On `SIGTERM`, call `server.close()` and close database connections; expose liveness and readiness endpoints. | review | S7 |
+| EXPRESS-19 | Handle server start errors such as `EADDRINUSE` in the `app.listen` callback's error argument. | review | S1, S10 |
+| EXPRESS-20 | CI runs `npm audit --audit-level=high`, and the app stays on the latest Express 5 release, the only supported 5.x version. | ci: npm audit --audit-level=high | S2, S14, S25 |
 
 ## Sources
 
 | ID | Kind | Title | URL |
 |---|---|---|---|
-| S1 | official | Migrating to Express 5 | https://expressjs.com/en/guide/migrating-5.html |
-| S2 | official | Production Best Practices: Security | https://expressjs.com/en/advanced/best-practice-security.html |
-| S3 | official | Production best practices: performance and reliability | https://expressjs.com/en/advanced/best-practice-performance.html |
-| S4 | official | Error Handling | https://expressjs.com/en/guide/error-handling.html |
-| S5 | official | Routing | https://expressjs.com/en/guide/routing.html |
-| S6 | official | Express releases (GitHub) | https://github.com/expressjs/express/releases |
-| S7 | official | Health Checks and Graceful Shutdown | https://expressjs.com/en/advanced/healthcheck-graceful-shutdown.html |
-| S8 | official | Express behind proxies | https://expressjs.com/en/guide/behind-proxies.html |
-| S9 | official | Express 5.x API: express() | https://expressjs.com/en/5x/api/express/ |
-| S10 | official | Express 5.x API: Application | https://expressjs.com/en/5x/api/application/ |
-| S11 | official | Express application generator | https://expressjs.com/en/starter/generator.html |
-| S12 | community | supertest README | https://github.com/ladjs/supertest |
-| S13 | community | typescript-eslint: no-misused-promises | https://typescript-eslint.io/rules/no-misused-promises/ |
+| S1 | official | Upgrade to Express v5 | https://expressjs.com/en/guide/migrating-5/ |
+| S2 | official | Production Best Practices: Security | https://expressjs.com/en/advanced/best-practice-security/ |
+| S3 | official | Production best practices: performance and reliability | https://expressjs.com/en/advanced/best-practice-performance/ |
+| S4 | official | Error Handling | https://expressjs.com/en/guide/error-handling/ |
+| S5 | official | Routing | https://expressjs.com/en/guide/routing/ |
+| S6 | official | Releases · expressjs/express | https://github.com/expressjs/express/releases |
+| S7 | official | Health Checks and Graceful Shutdown | https://expressjs.com/en/advanced/healthcheck-graceful-shutdown/ |
+| S8 | official | Express behind proxies | https://expressjs.com/en/guide/behind-proxies/ |
+| S9 | official | Express Object (5.x API) | https://expressjs.com/en/5x/api/express/ |
+| S10 | official | Application Object (5.x API) | https://expressjs.com/en/5x/api/application |
+| S11 | official | Express application generator | https://expressjs.com/en/starter/generator/ |
+| S12 | official | Installing | https://expressjs.com/en/starter/installing/ |
+| S13 | official | Using middleware | https://expressjs.com/en/guide/using-middleware/ |
+| S14 | official | Version Support | https://expressjs.com/en/support/ |
+| S15 | official | Express is now observable by design | https://expressjs.com/en/blog/2026-11-17-express-tracing-channels/ |
+| S16 | official | Express 4.x End-of-Life: Timeline and Migration | https://expressjs.com/en/blog/express-4-end-of-life/ |
+| S17 | maintainer | express package.json (Express's own test setup) | https://raw.githubusercontent.com/expressjs/express/master/package.json |
+| S18 | maintainer | express-generator CLI source (bin/express-cli.js) | https://raw.githubusercontent.com/expressjs/generator/master/bin/express-cli.js |
+| S19 | community | supertest README | https://github.com/ladjs/supertest |
+| S20 | community | typescript-eslint: no-floating-promises | https://typescript-eslint.io/rules/no-floating-promises/ |
+| S21 | official | Node.js documentation: Command-line API | https://nodejs.org/api/cli.html |
+| S22 | official | Node.js documentation: Modules: TypeScript | https://nodejs.org/api/typescript.html |
+| S23 | official | npm CLI docs: npm init | https://raw.githubusercontent.com/npm/cli/latest/docs/lib/content/commands/npm-init.md |
+| S24 | official | npm CLI docs: npm install | https://raw.githubusercontent.com/npm/cli/latest/docs/lib/content/commands/npm-install.md |
+| S25 | official | npm CLI docs: npm audit | https://raw.githubusercontent.com/npm/cli/latest/docs/lib/content/commands/npm-audit.md |

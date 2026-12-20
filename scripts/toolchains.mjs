@@ -1,32 +1,41 @@
 #!/usr/bin/env node
 // What a toolchain uses (reference/toolchains.md), for the scaffold and generate steps.
 //
-//   node toolchains.mjs hook-config <toolchain>   .claude/hooks/config.json for the toolchain
-//   node toolchains.mjs tasks <toolchain> [<project type>]   required tasks and their commands
-//   node toolchains.mjs detect [--root <dir>]     the project's toolchain (state, else manifest)
+//   node toolchains.mjs hook-config [--root <dir>]          .claude/hooks/config.json for the project:
+//                                                         its packs' On edit commands and its check task
+//   node toolchains.mjs tasks <toolchain> [<project type>] [--root <dir>]
+//                                                         required tasks and their commands
+//   node toolchains.mjs detect [--root <dir>]             the toolchain the project is scaffolded as
+//                                                         (state, else manifest; `other` for one not
+//                                                         scaffolded yet)
 
 import { resolve } from 'node:path';
-import { TOOLCHAIN, TOOLCHAINS, detectToolchain, requiredTasks, taskCommand } from './lib/toolchains.mjs';
+import { projectHookConfig } from './lib/hookconfig.mjs';
+import { TOOLCHAIN, detectToolchain, requiredTasks, scaffoldToolchain, stateTasks, taskCommand } from './lib/toolchains.mjs';
 
-const [cmd, arg, type] = process.argv.slice(2);
-const rootIdx = process.argv.indexOf('--root');
+const argv = process.argv.slice(2);
+const rootIdx = argv.indexOf('--root');
+const root = resolve(rootIdx >= 0 ? argv[rootIdx + 1] : process.cwd());
+const [cmd, arg, type] = argv.filter((a, i) => !a.startsWith('--') && (rootIdx < 0 || i !== rootIdx + 1));
 const known = (t) => {
-  if (!TOOLCHAINS.includes(t)) {
-    console.error(`error: unknown toolchain "${t}" (toolchains: ${TOOLCHAINS.join(', ')})`);
+  const tc = scaffoldToolchain(t);
+  if (!tc) {
+    console.error(`error: unknown toolchain "${t}" (toolchains: ${Object.keys(TOOLCHAIN).join(', ')}, go, dotnet, jvm)`);
     process.exit(1);
   }
-  return TOOLCHAIN[t];
+  return tc;
 };
 
 if (cmd === 'hook-config') {
-  const t = known(arg);
-  console.log(JSON.stringify({ onEdit: t.onEdit, check: t.check }, null, 2));
+  const { onEdit, check } = projectHookConfig(root);
+  console.log(JSON.stringify({ onEdit, check }, null, 2));
 } else if (cmd === 'tasks') {
-  known(arg);
-  for (const task of requiredTasks(arg, type ?? null)) console.log(`${task.padEnd(14)} ${taskCommand(arg, task)}`);
+  const tc = known(arg);
+  const tasks = stateTasks(root);
+  for (const task of requiredTasks(tc, type ?? null)) console.log(`${task.padEnd(14)} ${taskCommand(tc, task, { tasks }) ?? '(the tech lead gives it: stack.tasks)'}`);
 } else if (cmd === 'detect') {
-  console.log(detectToolchain(resolve(rootIdx >= 0 ? process.argv[rootIdx + 1] : process.cwd())) ?? '(unknown)');
+  console.log(detectToolchain(root) ?? '(unknown)');
 } else {
-  console.log('Usage: node toolchains.mjs hook-config <toolchain> | tasks <toolchain> [<project type>] | detect [--root <dir>]');
+  console.log('Usage: node toolchains.mjs hook-config [--root <dir>] | tasks <toolchain> [<project type>] [--root <dir>] | detect [--root <dir>]');
   process.exit(cmd ? 1 : 0);
 }

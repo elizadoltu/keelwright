@@ -5,6 +5,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed — the scaffold sets up the tools the stack chose (spec 5.5, Phase 4)
+
+- **Scaffold section in every stack pack:** each pack now says how its technology is set up:
+  - the generator and its non-interactive flags;
+  - the files it needs and what they must contain;
+  - the tasks it fills;
+  - the command-line tools the machine needs;
+  - what fixes a file after each edit;
+  - what CI needs.
+  The `scaffold` step follows these sections, and KeelWright no longer assumes Husky, Prettier, ESLint, Vitest, Playwright, Supabase or GitHub Actions.
+- **Checks follow the choices:**
+  - `scaffoldcheck` checks the policies (gitleaks and a Conventional Commits check in the hooks, pinned CI, dependency updates, the task contract), whichever hook manager, CI service or test tools were chosen, plus what each chosen tool's pack requires;
+  - `preflight` checks the command-line tools the packs name;
+  - the Claude Code hooks run the chosen formatter and linter.
+- **Other toolchains:** Go, .NET, Java/Kotlin and others are set up with a setup document. The tech lead gives the command for each task (`stack.tasks`), and the hooks, CI and `CLAUDE.md` use them.
+- **Shipped stack packs re-researched:** all ten now have a Scaffold section. A file that wires a technology into a tool the project didn't choose, such as an ESLint plugin in a Biome project, is recorded as not applied, with the reason.
+
 ### Changed — no default stack: every layer is chosen per project (spec 4.3, Phase 4)
 
 - **No more defaults:** the `architecture` step no longer starts from a default stack and picks the main framework by ordered rules. For every layer the project needs, it:

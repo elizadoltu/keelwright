@@ -1,5 +1,5 @@
 {
-  "description": "Packs shipped with the plugin (spec 5.4): the default web stack and Astro. Produce or refresh them with `node scripts/research-pack.mjs --shipped`.",
+  "description": "Packs shipped with the plugin (spec 5.4): a cache, not a default — a shipped pack never makes its technology more likely to be chosen. Produce or refresh them with `node scripts/research-pack.mjs --shipped`. `notes` lists facts KeelWright found earlier, per pack id (shipped or not): the research verifies each against the current documentation and uses the true ones, mostly in the Scaffold section.",
   "packs": [
     { "id": "tanstack-start", "name": "TanStack Start", "packages": ["@tanstack/react-start", "@tanstack/react-router"] },
     { "id": "astro", "name": "Astro", "packages": ["astro", "@astrojs/*"] },
@@ -11,5 +11,18 @@
     { "id": "typescript", "name": "TypeScript with ESLint and Prettier", "packages": ["typescript", "typescript-eslint", "eslint", "prettier"] },
     { "id": "vercel", "name": "Vercel", "packages": ["vercel"] },
     { "id": "git-hooks", "name": "Git hooks: Husky, lint-staged, commitlint and gitleaks", "packages": ["husky", "lint-staged", "@commitlint/cli"] }
-  ]
+  ],
+  "notes": {
+    "astro": "Astro generates its types into .astro/ (git-ignored) with `astro sync`; CI runs `check` on a fresh checkout, so the `check` task must run `astro sync` first or type-aware lint and astro:content imports fail.",
+    "git-hooks": "Husky needs `\"prepare\": \"husky\"` in package.json; .husky/pre-commit runs lint-staged and then `gitleaks git --pre-commit --staged --redact`; .husky/commit-msg runs commitlint with @commitlint/config-conventional.",
+    "playwright": "CI installs only the browsers the config uses (`npx playwright install --with-deps chromium`); the smoke test checks every P1 route returns 200, has one <h1> and the right lang, against the preview server.",
+    "supabase": "`supabase init` is non-interactive; migrations live in supabase/migrations/<UTC timestamp>_<name>.sql; the CLI runs the local database in Docker (Docker is recommended, the CLI required).",
+    "expo": "`create-expo-app@<resolved> <dir> --template default --no-install --yes --no-agents-md` (Expo Router; --no-agents-md stops it writing AGENTS.md and .claude/settings.json, which KeelWright's generate step owns). The template's `reset-project` script removes the example screens; routes live in app/. Unit tests: jest-expo with React Native Testing Library. `npx expo lint` sets up ESLint with eslint-config-expo. Install with `npx expo install` so native modules match the SDK. A theme file in TypeScript (e.g. src/theme/tokens.ts).",
+    "phaser": "The official generator (create-phaser-game) is interactive only; the official template can be copied pinned to a commit: `npx degit phaserjs/template-vite-ts#<sha>`, then `phaser` set to the resolved version. Game logic in plain TypeScript modules with unit tests; scenes stay thin.",
+    "tsdown": "A TypeScript library or CLI has no generator: package.json by hand with type: module, exports, files, and bin for a CLI. tsdown builds it (tsup is no longer maintained); publint and @arethetypeswrong/cli check the package in the build task. Publish from CI with npm trusted publishing (OIDC, id-token: write).",
+    "pre-commit": "`default_install_hook_types: [pre-commit, commit-msg]` makes `pre-commit install` install the commit-msg hook; gitleaks/gitleaks (id gitleaks) and compilerla/conventional-pre-commit (id conventional-pre-commit, stages [commit-msg]); revs frozen to SHAs with `pre-commit autoupdate --freeze`; Dependabot's pre-commit ecosystem updates them; contributors run `uvx pre-commit install` (or prek).",
+    "ruff": "Ruff lints and formats Python: `ruff check .`, `ruff format .`, `ruff format --check .`; on edit `ruff format {file}` and `ruff check --fix {file}` (run from .venv/bin).",
+    "pyright": "Pyright is a common Python type checker (`pyright`); Astral's ty was still beta at the last check.",
+    "gdunit4": "gdUnit4 installed into addons/gdUnit4/ from its release pinned to the resolved version; tests in test/test_*.gd; headless run: `./addons/gdUnit4/runtest.sh --godot_bin \"$(which godot)\" -a res://test`."
+  }
 }

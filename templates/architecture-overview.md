@@ -105,7 +105,7 @@ sequenceDiagram
 | Error handling | <…> |
 | Logging / observability | <…> |
 | Configuration and secrets | <env vars; secret scanning with gitleaks> |
-| Testing | <unit: Vitest; E2E: Playwright> |
+| Testing | <unit and end-to-end tools, from the Stack table, and what each tests> |
 
 ## Deployment
 

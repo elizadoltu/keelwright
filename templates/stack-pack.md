@@ -56,6 +56,69 @@ Rules for this document:
 
 <!-- Breaking changes in this major, deprecated APIs to avoid, known compatibility limits with other packages. -->
 
+## Scaffold
+
+<!--
+How this technology is set up in a new project (spec 5.5). The scaffold step follows this section,
+and KeelWright's scripts read its tables — preflight the Machine table, scaffoldcheck the Files and
+Tasks tables, the Claude hook configuration the On edit table — so KeelWright itself holds no
+knowledge of a particular tool. Keep all six parts; write "None." under a part that doesn't apply
+(a table with no rows is fine). Every command must appear in your sources.
+-->
+
+### Generator
+
+<!-- The official generator, run non-interactively and pinned to the resolved version, with every
+flag it needs: no prompts, no dependency install, no git init, the smallest template, and anything
+that stops it writing files KeelWright owns (AGENTS.md, CLAUDE.md, .claude/). Or "None." and how to
+start instead: an official template pinned to a commit, or the minimal files to write by hand. A
+technology added to an existing app (a linter, a test runner, a hook manager) usually has none: say
+how it is installed. Cite sources. -->
+
+### Files
+
+<!-- The files this technology needs once set up, created by the generator or written by the scaffold.
+Kind: config, hook:pre-commit, hook:commit-msg, test:unit, test:e2e, ci, migration, other.
+"Must contain": text the file must contain (spaces ignored), or —. Several paths in backticks in one
+cell mean any of them; * matches within a folder, ** across folders. -->
+
+| File | Kind | Must contain | Sources |
+|---|---|---|---|
+| `<path>` or `<other path>` | config | — | S1 |
+
+### Tasks
+
+<!-- The tasks of the contract this technology fills (dev, build, preview, lint, format,
+format:check, typecheck, test, test:e2e, tokens, eval, check) and the command each runs. -->
+
+| Task | Command | Sources |
+|---|---|---|
+| <task> | `<command>` | S1 |
+
+### Machine
+
+<!-- Command-line tools the machine needs beyond the toolchain's runtime: required (the scaffold
+can't run without it) or recommended (only a warning). Check is a command that prints its version. -->
+
+| CLI | Check | Level | Why |
+|---|---|---|---|
+| <cli> | `<cli> --version` | required | <what needs it; where to install it> |
+
+### On edit
+
+<!-- For a formatter or a linter: the command that fixes one file after Claude edits it, the files
+it applies to (a regular expression; escape a bar as \|; or — for every file), and whether its
+remaining problems are reported back to Claude (yes for a linter, no for a formatter). -->
+
+| Files | Command | Reports |
+|---|---|---|
+| `<regular expression>` | `<command> {file}` | yes |
+
+### CI
+
+<!-- What CI needs for this technology beyond running the check task: e.g. installing browsers, a
+service container, a cache, a build artifact. -->
+
 ## Rules
 
 <!-- Concrete, checkable rules for agents and humans. "Enforce with" starts with: lint, format, types, hook, ci, test, config or review. -->

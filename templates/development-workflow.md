@@ -61,12 +61,12 @@ Requirements: <Node.js LTS version, package manager, Docker if needed>
 
 | Check | When | Enforced by |
 |---|---|---|
-| Lint + format | pre-commit | Husky + lint-staged |
+| Lint + format | pre-commit | <the hook manager and what it runs on staged files> |
 | Secret scan | pre-commit and CI | gitleaks |
-| Commit message format | commit-msg | Husky + commitlint |
-| Type check | CI | `tsc --noEmit` |
-| Unit tests | pre-push and CI | Vitest |
-| E2E tests | CI | Playwright |
+| Commit message format | commit-msg | <the hook manager + the commit message checker> |
+| Type check | CI | <the type check command> |
+| Unit tests | pre-push and CI | <the unit test runner> |
+| E2E tests | CI | <the end-to-end tool> |
 | Architecture rules | CI | <e.g. dependency-cruiser / eslint-plugin-boundaries> |
 | Build | CI | <framework build> |
 

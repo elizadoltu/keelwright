@@ -1,144 +1,194 @@
 ---
 id: vercel
 name: Vercel
-packages: [vercel, "@vercel/config", "@vercel/oidc", "@vercel/related-projects"]
-major: 65
-researchedAt: 2026-11-16
+packages: [vercel, "@vercel/config", "@vercel/oidc", "@vercel/schedules"]
+major: 69
+researchedAt: 2026-12-20
 status: draft
 ---
 
-# Stack pack: Vercel 65
+# Stack pack: Vercel 69
 
 ## Summary
 
-Vercel is the deployment platform for frontend apps, APIs and functions; the `vercel` npm package is its CLI, used to link projects, pull settings and environment variables, build locally or in CI, deploy, promote and roll back [S1]. A project is configured through the dashboard plus exactly one file-based config (`vercel.json`, `vercel.toml` or `vercel.ts`) [S2]. This pack covers CLI major 65 (65.16.0, published 2026-11-14) and the platform behaviour documented alongside it [S19].
+Vercel hosts frontend apps, APIs and functions. The `vercel` npm package is its CLI: it links a folder to a project, pulls settings and environment variables, builds locally or in CI, deploys, promotes and rolls back [S1]. A project is configured in the dashboard and in exactly one config file (`vercel.json`, `vercel.toml` or `vercel.ts`) [S10]. This pack covers CLI major 69 (69.6.0, published 2026-12-20) and the platform behaviour documented alongside it [S31, S33].
 
 ## Project structure
 
-- **One config file per project, at the project root:** `vercel.json` (static), `vercel.toml` (static, same properties) or `vercel.ts` (programmatic, runs at build time). "You can only use one configuration file per project" [S2]. `vercel.ts` exports `config` typed as `VercelConfig` from `@vercel/config/v1` and gets typed helpers such as `routes.rewrite`, `routes.redirect` and `routes.cacheControl` [S4]. Use `vercel.ts` only when configuration really has to be computed (env-dependent routes, fetched redirects); otherwise keep the static file.
-- **`vercel.json` starts with `"$schema": "https://openapi.vercel.sh/vercel.json"`** for autocomplete and validation [S3].
-- **`.vercel/`** is created by `vercel link`: `.vercel/project.json` holds `orgId` and `projectId`; a repository-wide link lives in `.vercel/repo.json` at the repo root [S12, S13]. `vercel build` writes artifacts to `.vercel/output` (Build Output API) [S9]. Both are machine-local state, not source.
-- **`.env.local`** is written by `vercel env pull` with Development variables, including a `VERCEL_OIDC_TOKEN` [S5, S15]. It contains secrets and stays out of version control.
-- **Functions** live where the framework puts them (`app/api/**/route.ts`, `pages/api/*`, or `api/*` for framework-less projects); per-function settings go in the route file or in the `functions` glob map of `vercel.json` [S14].
-- **Monorepos:** one Vercel project per deployable app, each with its own Root Directory; link all of them from the repo root with `vercel link --repo`, and put an app-specific `vercel.json` in that app's folder (e.g. `apps/web/vercel.json`) [S17, S13].
+- **One config file at the project root.** "You can only use one configuration file per project" [S10]. `vercel.json` is static. `vercel.ts` (or `.js`, `.mjs`, `.cjs`, `.mts`) runs at build time to compute configuration. It exports `export const config: VercelConfig` from `@vercel/config/v1` and uses the same property names as `vercel.json` [S12].
+- **`vercel.json` starts with `"$schema": "https://openapi.vercel.sh/vercel.json"`.** This gives autocompletion, type checking and schema validation [S11].
+- **`.vercel/` is machine-local state.** `vercel link` writes `.vercel/project.json` (`orgId`, `projectId`). A repository link goes in `.vercel/repo.json` at the repo root. To unlink, delete `.vercel` [S9]. `vercel pull` caches settings and variables in `.vercel/.env.$target.local` [S7]. `vercel build` writes the Build Output API to `.vercel/output` [S6].
+- **`.env.local`** is written by `vercel env pull` with the Development variables, including `VERCEL_OIDC_TOKEN` [S3, S14, S17].
+- **Functions** live where the framework puts them (`app/api/**/route.ts`, `pages/api/*`, or `api/*` without a framework). Per-function settings go in the route file or in the `functions` glob map [S11, S23].
+- **Scheduled work** is declared in `vercel.json`: `crons` (legacy) or `schedules` (Beta), keyed by name [S11, S26, S27].
+- **Monorepos:** one Vercel project per deployable app, each with its own Root Directory. Each app gets its own `vercel.json` (e.g. `apps/web/vercel.json`) [S24].
 
 ## Naming
 
-- Environment variable names are UPPER_SNAKE_CASE; Vercel reserves the `VERCEL_*` system variables (`VERCEL_ENV`, `VERCEL_TARGET_ENV`, `VERCEL_URL`, `VERCEL_AUTOMATION_BYPASS_SECRET`, `VERCEL_OIDC_TOKEN`) [S5, S6, S11].
-- Framework-public prefixes (`NEXT_PUBLIC_*`, `NUXT_ENV_*`) are inlined into client bundles at build time; anything with such a prefix is public [S5, S10].
-- Custom environments are referred to by name (`--environment=staging`); in a custom environment `VERCEL_ENV` is `preview`, so branch on `VERCEL_TARGET_ENV` when the name matters [S5, S8].
-- Cron secret is `CRON_SECRET`; the protection-bypass secret is `VERCEL_AUTOMATION_BYPASS_SECRET` [S7, S11].
-- In monorepos every workspace package needs a unique `name` in its `package.json` so Vercel can build the dependency graph [S17].
+- System variables use the `VERCEL_` prefix: `VERCEL_ENV`, `VERCEL_TARGET_ENV`, `VERCEL_URL`, `VERCEL_BRANCH_URL`, `VERCEL_PROJECT_PRODUCTION_URL`, `VERCEL_OIDC_TOKEN`, `VERCEL_AUTOMATION_BYPASS_SECRET` [S16]. Don't define your own variables with these names.
+- In a custom environment, `VERCEL_ENV` is `preview`. Read `VERCEL_TARGET_ENV` to get the environment's name [S16].
+- Variables with a framework's public prefix (such as `NEXT_PUBLIC_`) are stored as Config. "Use your framework's public prefix only for values visitors can see" [S3, S14].
+- The scheduler's secret is `CRON_SECRET`. The automation bypass secret is `VERCEL_AUTOMATION_BYPASS_SECRET` [S20, S28].
+- Schedule names are 1–256 characters: letters, digits, `.`, `_` and `-`. Renaming a schedule deletes it and creates a new one [S27].
+- In a monorepo, every workspace package needs a unique `name` [S24].
 
 ## Testing
 
-- **Local:** `vercel dev` replicates the deployment environment and loads Development variables into memory; otherwise run the framework dev server after `vercel env pull` [S1, S5]. Cron routes are plain HTTP endpoints; test them by requesting the path — `vercel dev` does not run schedules [S7].
-- **Unit tests** cover the handler logic (auth check on cron routes, idempotency) with the framework's usual test runner; Vercel has no test API of its own.
-- **E2E against preview deployments:** previews are protected by default under Standard Protection, so automated tools send the `x-vercel-protection-bypass` header (value from `VERCEL_AUTOMATION_BYPASS_SECRET`) and, for browsers, `x-vercel-set-bypass-cookie: true`. The official Playwright config sets both in `use.extraHTTPHeaders` and throws when the secret is missing [S11]. Ad-hoc checks can use `vercel curl`, which bypasses protection automatically [S1].
-- **Before release:** Deployment Checks hold a production deployment until required checks pass. Native checks run the `lint` and `typecheck` (or `type-check`/`check-types`) scripts from `package.json`; GitHub Actions results can be required too; the `vercel.deployment.ready` repository-dispatch event triggers workflows after the deployment exists [S18].
-- **Build verification:** `vercel build --prod` locally reproduces the platform build; e.g. a cron that is missing from the dashboard should appear in `.vercel/output/config.json` [S7, S9].
+- **Local runs:** run the framework's own dev server. "If you're using a framework and your framework's Development Command already provides all the features you need, we do not recommend using `vercel dev`" [S2]. Use `vercel env run -e preview -- npm test` to give tests the project's variables without writing them to disk [S3].
+- **Unit tests** cover handler logic: the `CRON_SECRET` check, idempotency, the use case behind a route. Vercel has no test API of its own.
+- **Scheduled routes:** legacy Cron Jobs don't run on a schedule locally; call the route with `GET` instead [S22]. Schedules do run locally: `vercel dev` starts a local scheduler, and `vercel schedules invoke cleanup --local` triggers a run [S30]. After `vercel build --prod`, `.vercel/output/config.json` must contain the `crons` array [S22].
+- **E2E against preview deployments:** protected deployments need the `x-vercel-protection-bypass` header set from `VERCEL_AUTOMATION_BYPASS_SECRET`. Browsers also need `x-vercel-set-bypass-cookie: true`. The official Playwright config sets both in `extraHTTPHeaders` and fails if the secret is missing [S20]. For one-off checks, `vercel curl /api/hello` bypasses protection automatically [S1].
+- **Before release:** Deployment Checks hold a production deployment until its required checks pass. Native checks run the `lint` script and the `typecheck` (or `type-check`, `check-types`) script. GitHub workflows start on the `vercel.deployment.ready` event and report back with `vercel/repository-dispatch/actions/status@v1` [S25].
 
 ## Linting and formatting
 
-Vercel ships no linter for its config. Mechanical checks available from the sources:
+Vercel has no linter or formatter for its config. What the sources do give:
 
-- The `$schema` key gives JSON-schema validation of `vercel.json` in editors [S3]; `vercel.ts` is type-checked through `VercelConfig` [S4].
-- Native Deployment Checks run the project's own `lint` and `typecheck` scripts on each deployment [S18].
-- `vercel doctor` checks the CLI setup without logging in [S1].
+- `$schema` validates `vercel.json` in editors [S11]. TypeScript checks `vercel.ts` through `VercelConfig` [S12].
+- Native Deployment Checks run the project's own `lint` and `typecheck` scripts on every production deployment [S25].
+- `vercel doctor` checks the CLI setup "without logging in or linking a project" [S1].
 
 ## Security
 
-- **Secrets:** choose the **Secret** type (write-only after saving) for passwords, API keys and tokens — `vercel env add NAME --type secret` (or `--sensitive`); **Config** only for non-sensitive values [S6]. Secret values of 32+ characters are redacted from build logs; `VERCEL_AUTOMATION_BYPASS_SECRET` and `VERCEL_OIDC_TOKEN` are always redacted [S6]. The team policy "Separate Production Secret Values" forces Production to use a different value than other environments [S6]. `env` / `build.env` in `vercel.json` are discouraged; define variables in project settings [S3].
-- **CLI tokens:** in CI authenticate with the `VERCEL_TOKEN` environment variable; the docs recommend it over `--token` because arguments show up in process lists and logs [S1]. The maintainer GitHub Actions guide still passes `--token=${{ secrets.VERCEL_TOKEN }}` [S21]; follow the official position. Deploy authentication itself does not support OIDC, so a token remains required [S21].
-- **Cloud credentials:** use OIDC federation instead of long-lived AWS/GCP/Azure keys; Vercel issues `VERCEL_OIDC_TOKEN` in builds and the `x-vercel-oidc-token` header in functions; Team issuer mode is recommended; read the token through `getVercelOidcToken()` from `@vercel/oidc` and don't cache it [S15].
-- **Deployment Protection:** Standard Protection (all deployments except production domains) is recommended for most projects; All Deployments protects production too [S10]. With protection on, `VERCEL_URL`/`VERCEL_BRANCH_URL` are not publicly reachable: fetch with relative paths client-side and with the request's own origin server-side [S10]. Bypass secrets go in headers, not hardcoded URLs; regenerating one invalidates older deployments until redeployed [S11].
-- **Cron endpoints** are public URLs: set `CRON_SECRET` (16+ random characters, header-safe) and reject requests whose `Authorization` header isn't `Bearer ${CRON_SECRET}`, including when the variable is unset [S7].
-- **Headers:** add security headers via `headers` in `vercel.json` (e.g. `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`) [S3].
-- `builds` restricts the deployment to build outputs "as a security precaution" but is legacy; don't reintroduce it [S3].
+- **Secrets:** create them as type Secret: `vercel env add NAME --type secret` (`--sensitive` is the same). Secret values are write-only after saving. Use Config only for values that aren't sensitive [S3, S15]. Production, Preview and custom environments default to `secret`. Development defaults to `config` [S3]. A Secret value of 32 characters or more is replaced with `[REDACTED]` in build logs. `VERCEL_AUTOMATION_BYPASS_SECRET` and `VERCEL_OIDC_TOKEN` are always redacted [S15]. The team policy "Separate Production Secret Values" (Require Separate Values) makes Production use different values from every other environment [S15]. Don't use `env` and `build.env` in `vercel.json`; define variables in Project Settings [S11].
+- **CLI tokens:** "Using the `VERCEL_TOKEN` environment variable is recommended for CI/CD", because command-line arguments show up in process lists and logs. If both are set, `--token` wins [S1]. The CI guide uses a separate project-scoped token for each environment [S34].
+- **Cloud credentials:** OIDC federation replaces long-lived keys with short-lived tokens. Builds get `VERCEL_OIDC_TOKEN`; functions get the `x-vercel-oidc-token` header [S16, S17]. Use the Team issuer (recommended) and `getVercelOidcToken()` from `@vercel/oidc`. "Don't cache the helper's result" [S18].
+- **Deployment Protection:** Standard Protection (everything except production domains) is "the recommended option for most projects". All Deployments protects production as well [S19]. Once protection is on, `VERCEL_URL` and `VERCEL_BRANCH_URL` aren't publicly reachable: use relative paths in the browser, and the request's own origin on the server [S16, S19]. Keep bypass secrets in environment variables, not in URLs. Regenerating a secret invalidates earlier deployments until you redeploy [S20].
+- **Scheduled endpoints:** path targets are public URLs. Set `CRON_SECRET` to at least 16 random characters that are valid in a header. Return 401 unless the `Authorization` header equals `Bearer ${cronSecret}`, and also when the secret is missing [S22, S28]. Function targets have no public URL and need no secret [S28].
+- **Security headers** go in `headers` in `vercel.json`. The docs' example sets `X-Content-Type-Options: nosniff` and `X-Frame-Options: DENY` on `/(.*)` [S11].
 
 ## Performance pitfalls
 
-- **Function duration:** with Fluid compute (default) the default and Hobby maximum is 300 s; Pro/Enterprise go to 800 s, and up to 1800 s in beta when set per function [S14]. Set `maxDuration` deliberately per function; long-running work belongs in Workflows or queues, not one request [S14]. Memory cannot be set in `vercel.json` with Fluid compute; it is a dashboard setting [S3].
-- **Glob specificity:** a `functions` glob like `app/api/**/*` matches everything under the path; narrow it (`app/api/**/*.ts`) and remember order matters [S14].
-- **Cron overlap:** a job that outlives its interval can run twice concurrently; delivery is best effort and may duplicate or skip runs; Vercel never retries a failed run [S7].
-- **Cron redirects:** cron invocations don't follow 3xx; `trailingSlash` redirects silently stop the job [S7].
-- **Uploads:** for prebuilt deployments with thousands of files use `--archive=tgz` to avoid file-count limits [S8].
-- **Monorepos:** Vercel skips unaffected projects automatically when workspaces are declared correctly; an Ignored Build Step still uses build slots, so prefer the built-in skipping and use filtered installs (`pnpm install --filter web...`) [S17].
-- **Regions:** functions default to `iad1`; put them next to the data with `regions` [S3].
+- **Function duration:** with Fluid compute, the default is 300 s on every plan. Hobby's maximum is 300 s; Pro and Enterprise go to 800 s, and up to 1,800 s (beta) when set per function [S23]. Set `maxDuration` on purpose for each long function. "The order in which you specify file patterns is important" in `functions` [S23]. With Fluid compute, memory can't be set in `vercel.json`; set it in the dashboard [S11].
+- **Regions:** functions default to `iad1`. Use `regions` to run them close to your data [S11].
+- **Scheduled runs:** a slow run doesn't delay the next one, so runs can overlap [S22, S29]. Delivery may duplicate or skip a run. Path and function targets are never retried [S22, S29]. Cron invocations don't follow redirects, so a `trailingSlash` redirect silently stops the job [S22].
+- **Uploads:** use `vercel deploy --prebuilt --archive=tgz` for deployments with thousands of files [S5].
+- **Monorepos:** automatic skipping of unaffected projects "does not occupy concurrent build slots, unlike the Ignored Build Step feature". Use filtered installs such as `"installCommand": "pnpm install --filter web..."` [S24].
+- **Environment changes** reach only new deployments: "Existing deployments keep their original values" [S14].
 
 ## CI/CD and release
 
-- **Git integration (default):** every push to a non-production branch makes a Preview deployment, the production branch makes a Production deployment [S5]. Branch-scoped Preview variables override general Preview ones [S5].
-- **CI-owned deploys** (GitHub Actions, GitLab, etc.): `vercel pull --yes --environment=preview|production` → `vercel build [--prod]` → `vercel deploy --prebuilt [--prod]` [S21, S9, S8]. Omitting `--prebuilt` rebuilds on Vercel and doubles build minutes [S21]. With `--prebuilt`, System Environment Variables are missing at build time, so frameworks that need them should use Git deployments [S8]. Store `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` as CI secrets; with the two IDs set, no `vercel link` is needed [S13, S21]. Set `"git": { "deploymentEnabled": false }` so each commit isn't deployed twice [S21, S16].
-- **Outputs:** `vercel deploy` prints the deployment URL on stdout (JSON with `--json` / non-interactive) and a non-zero exit code on failure — use them to chain E2E jobs or `vercel alias` [S8].
-- **Staged releases:** `vercel deploy --prod --skip-domain` builds production without moving domains, then `vercel promote` releases it [S8, S1]. `vercel rollback` and `vercel rolling-release` handle recovery and gradual rollout [S1]. Deployment Checks block promotion until checks pass [S18].
-- **Env var changes** apply only to new deployments; redeploy after editing [S5]. A rollback restores the target deployment's copy of variables such as `CRON_SECRET` [S7].
-- **Skip work:** per-branch `git.deploymentEnabled` with minimatch patterns (`"internal-*": false`) and `ignoreCommand` (exit 0 skips, 1 builds) [S16, S3].
+- **Git integration (default):** each push to a branch other than the production branch creates a Preview deployment. The production branch creates Production. Variables scoped to a branch override general Preview variables [S14].
+- **Deploys run by CI:** `vercel pull --yes --environment=preview --git-branch="$GITHUB_REF_NAME"`, then `vercel build`, then `vercel deploy --prebuilt`. For production: `vercel pull --yes --environment=production`, then `vercel build --prod`, then `vercel deploy --prebuilt --prod` [S34]. Store `VERCEL_TOKEN`, `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID` as CI secrets. With both IDs set, you don't need `vercel link` [S9, S34]. Set `"git": { "deploymentEnabled": false }`: `--prebuilt` "doesn't stop a separate Git deployment" [S13, S34]. With `--prebuilt`, System Environment Variables are missing at build time [S5].
+- **Output:** stdout is the deployment URL. With `--json` or in non-interactive mode it's a JSON document. A non-zero exit code means failure [S5]. Scripts and agents pass `--non-interactive` [S4].
+- **Staged release:** `vercel deploy --prod --skip-domain` builds production without moving the domains. `vercel promote` releases it. `vercel rollback` and `vercel rolling-release` handle recovery and gradual rollout [S1, S5]. Deployment Checks hold the domain assignment until checks pass. "Force Promote" bypasses them [S25].
+- **Skip deployments:** use `git.deploymentEnabled` per branch with minimatch patterns (`"internal-*": false`), or `ignoreCommand` (exit 0 skips the build, 1 runs it) [S11, S13].
 
 ## Conventions
 
-- **Clean Architecture:** Vercel is an outer-ring detail (infrastructure and delivery). Keep `vercel.json`/`vercel.ts`, `@vercel/*` SDK calls (OIDC, related projects) and reads of `VERCEL_*` variables in the infrastructure/adapter layer; domain and use-case code receive plain config values or ports and never import `@vercel/*` or read `process.env.VERCEL_*` directly. Route handlers and cron routes are interface adapters that call use cases [S4, S15].
-- **Atomic Design:** not applicable — Vercel deploys whatever UI the framework builds and has no component model.
-- **Humble Object:** function and cron route files stay thin — verify `CRON_SECRET`, parse the request, call a testable service, map the result to a `Response`. The service carries the idempotency and locking logic and is unit-tested without Vercel [S7]. Likewise, wrap `getVercelOidcToken()` behind a credentials port so tests inject a fake [S15].
+- **Clean Architecture:** Vercel is an outer-ring detail: delivery and infrastructure. Keep `vercel.json`/`vercel.ts`, `@vercel/*` SDK calls (`@vercel/oidc`, `@vercel/schedules`) and reads of `VERCEL_*` variables in the infrastructure layer. Domain and use-case code receive plain configuration or ports. They never import `@vercel/*` and never read `process.env.VERCEL_*` [S12, S17, S37]. Route and schedule handlers are interface adapters that call use cases.
+- **Atomic Design:** not applicable. Vercel deploys whatever UI the framework builds and has no component model.
+- **Humble Object:** keep function and scheduled-route files thin. They check `CRON_SECRET`, parse the request, call a service that can be tested on its own, and map the result to a `Response`. Idempotency (keyed on the execution ID, `ce-id` for path requests) and locking live in the service, with unit tests that don't need Vercel [S22, S28]. Put `getVercelOidcToken()` behind a credentials port so tests can inject a fake [S18].
 
 ## Version notes
 
-- CLI majors move fast (60 → 65 between 2026-09-24 and 2026-10-20) [S19]. Notable breaking changes [S20]:
-  - **65.0.0:** `vercel traces inspect --json` reports each span's `status.code` as its OpenTelemetry status name.
-  - **64.0.0:** `vercel logs` returns individual runtime log entries by default; `vercel traces search --json` emits typed JSON Lines.
-  - **63.0.0:** the CLI always detects and upgrades the `vercel` package for package-manager installations.
-  - **61.0.0:** Node.js 20 or later is required; Node.js 18 is no longer supported.
-  - **60.0.0:** `vercel usage` matches the dashboard Usage page and defaults to the current billing cycle.
-- Scripts that parse `vercel logs` or `vercel traces` JSON written for majors before 64/65 must be updated.
-- `vercel alerts rules` is deprecated in favour of `vercel monitors` [S1]. `--visibility` on `vercel env add` is a deprecated alias for `--type` [S5].
-- Config: `public` is no longer supported and fails deployments; `builds`, `env`, `build.env`, `github.enabled`, `github.silent` are legacy [S3, S16]. `now.json` support was scheduled for removal on 2026-03-31 [S2]. Cron Jobs are a legacy feature to be migrated to Schedules [S3, S7].
-- Environment variables now use Config/Secret types; the "Enforce Sensitive Environment Variables" policy is deprecated, and Secrets are now allowed in Development [S6].
+- **69.0.0 (2026-12-11):** "Set the Vercel CLI and monorepo minimum to Node.js 22". npm `engines` is `>= 22` [S31, S32, S33]. `vercel env set` needs 69.0.0 or later [S3]. In 69.1–69.2, destructive commands moved from `--yes` to `--confirm-name`. "`--yes` still works for them with a deprecation warning until the next major" [S32].
+- **68.0.0 (2026-11-27):** `vercel billing invoices list --json` returns one summary per invoice [S32].
+- **67.0.0 (2026-11-25):** `vercel project protection` reports `protectionBypass` as `{ enabled, count }`, not a map of secrets [S32].
+- **66.0.0 (2026-11-18):** the CLI no longer falls back to the JS CLI on x64/arm64. `linux-ia32`, `linux-arm` and `win32-ia32` are reported as unsupported. 65.16.0 was the last release with the fallback [S32].
+- The standalone installer (`curl -fsSL https://vercel.com/setup.sh | bash`) is recommended on macOS and Linux [S1].
+- **Deprecated:** `vercel alerts rules` (use `vercel monitors`) [S1]. `--visibility` (use `--type`), `env pull --id` (use `--deployment`), `--yes` on `env remove` (use `--confirm-name`), and the Enforce Sensitive Environment Variables policy [S3, S15].
+- **Config:** `public` is no longer supported and breaks deployments. `builds`, `env`, `build.env`, `name`, `scope`, `version` and `alias` are legacy [S10, S11]. So are `github.enabled` and `github.silent` [S13].
+- **Cron Jobs are legacy** and will be migrated to Schedules (Beta, all plans). Schedules add IANA timezones; private function, queue and path targets; preview environments; and runtime creation [S21, S26]. Schedule path targets default to `POST`; set `requestMethod: "GET"` to keep a Cron Job handler [S26, S27].
+
+## Scaffold
+
+### Generator
+
+None. Vercel is added to an existing app, and the framework's own generator creates the app. `vercel init` only copies framework examples from the Vercel examples repository [S1]. Install the CLI with `curl -fsSL https://vercel.com/setup.sh | bash` (macOS, Linux) or `npm i -g vercel` (Node.js 22 or later) [S1]. The scaffold then writes `vercel.json` with the `$schema` and adds the `.gitignore` entries. A developer with access to the team then runs `vercel link --yes --project web --scope your-team` (`--yes` doesn't choose a team), `vercel git connect` and `vercel env pull` [S1, S3, S8].
+
+### Files
+
+| File | Kind | Must contain | Sources |
+|---|---|---|---|
+| `vercel.json` | config | `"$schema": "https://openapi.vercel.sh/vercel.json"` | S11 |
+| `.gitignore` | other | `.vercel` | S9, S36 |
+| `.gitignore` | other | `.env*` | S14, S36 |
+
+### Tasks
+
+None. The framework's pack fills `dev`, `build` and `preview`; `vercel dev` isn't recommended when the framework's dev command is enough [S2].
+
+| Task | Command | Sources |
+|---|---|---|
+
+### Machine
+
+| CLI | Check | Level | Why |
+|---|---|---|---|
+| vercel | `vercel --version` | recommended | Links the project, pulls variables, runs `vercel env run` and CLI deploys; install with `curl -fsSL https://vercel.com/setup.sh \| bash` or `npm i -g vercel` (Node.js 22+) [S1] |
+
+### On edit
+
+None. Vercel has no formatter or linter.
+
+### CI
+
+With the Git integration, CI needs nothing beyond the `check` task. Vercel builds every push. E2E tests against a preview deployment need the `VERCEL_AUTOMATION_BYPASS_SECRET` CI secret [S20]. They start on `repository_dispatch` type `vercel.deployment.ready` and report back with `vercel/repository-dispatch/actions/status@v1` [S25]. If CI deploys itself, it needs Node.js 22+, the `vercel` CLI (the guide runs `npm install --global vercel@latest`; pin the project's major instead, since a project dependency or command version must be updated by hand), the secrets `VERCEL_TOKEN`, `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID`, and the pull, build and deploy `--prebuilt` steps [S33, S34, S35].
 
 ## Rules
 
 | ID | Rule | Enforce with | Sources |
 |---|---|---|---|
-| VERCEL-01 | Keep exactly one project config file (`vercel.json`, `vercel.toml` or `vercel.ts`); use `vercel.ts` only when values must be computed at build time. | review | S2, S4 |
-| VERCEL-02 | `vercel.json` declares `"$schema": "https://openapi.vercel.sh/vercel.json"`; `vercel.ts` types its export as `VercelConfig` from `@vercel/config/v1`. | config: vercel.json "$schema" | S3, S4 |
-| VERCEL-03 | Do not use `public`, `builds`, `env`, `build.env`, `github.enabled` or `github.silent` in config; use `functions`, project-settings env vars and `git.deploymentEnabled` instead. | review | S3, S16 |
-| VERCEL-04 | Keep `.vercel/` and `.env*.local` (written by `vercel link`, `vercel build`, `vercel env pull`) out of version control. | config: .gitignore entries `.vercel` and `.env*.local` | S5, S9, S12, S15 |
-| VERCEL-05 | In CI authenticate with the `VERCEL_TOKEN` environment variable from the CI secret store, not the `--token` flag, and supply `VERCEL_ORG_ID`/`VERCEL_PROJECT_ID` as secrets. | review | S1, S13, S21 |
-| VERCEL-06 | CI deploys run `vercel pull --yes --environment=<env>`, then `vercel build` (with `--prod` for production), then `vercel deploy --prebuilt` (with `--prod`); never deploy a CI-built project without `--prebuilt`. | ci: vercel pull / vercel build / vercel deploy --prebuilt | S8, S9, S21 |
-| VERCEL-07 | When CI owns deployments, set `"git": { "deploymentEnabled": false }` so commits are not deployed twice. | config: vercel.json "git.deploymentEnabled": false | S16, S21 |
-| VERCEL-08 | Store passwords, API keys and tokens as Secret-type variables (`vercel env add NAME --type secret`); never put secrets behind a framework public prefix such as `NEXT_PUBLIC_`. | review | S5, S6 |
-| VERCEL-09 | Cron route handlers reject any request whose `Authorization` header is not `Bearer ${CRON_SECRET}`, returning 401 also when `CRON_SECRET` is unset. | test: unit test of the cron handler's 401 path | S7 |
-| VERCEL-10 | Cron jobs are idempotent and reconciliation-based, guard against overlapping runs with a lock, and do not rely on retries. | review | S7 |
-| VERCEL-11 | Cron `path` values must not redirect (match `trailingSlash` and the real route) and must exist in the deployment. | review | S7 |
-| VERCEL-12 | Set `maxDuration` explicitly for long-running functions, in the route file or a narrow `functions` glob in `vercel.json`; do not set `memory` in `vercel.json` with Fluid compute. | config: vercel.json "functions" maxDuration | S3, S14 |
-| VERCEL-13 | Keep Deployment Protection at Standard Protection or All Deployments; never disable it for previews, and use relative or request-origin URLs instead of `VERCEL_URL` for self-requests. | review | S10 |
-| VERCEL-14 | E2E tests against protected deployments send `x-vercel-protection-bypass` from `VERCEL_AUTOMATION_BYPASS_SECRET` (plus `x-vercel-set-bypass-cookie` for browsers) and fail fast if the secret is missing; never hardcode the secret. | test: Playwright `use.extraHTTPHeaders` | S11 |
-| VERCEL-15 | Access AWS, GCP or Azure from functions through OIDC federation (`getVercelOidcToken()` from `@vercel/oidc`, Team issuer mode) instead of long-lived keys, and don't cache the token. | review | S15 |
-| VERCEL-16 | Gate production promotion with Deployment Checks backed by `lint` and `typecheck` scripts in `package.json` (and required GitHub checks where CI runs E2E). | ci: Vercel Deployment Checks (Native Lint, Typecheck) | S18 |
-| VERCEL-17 | Run the Vercel CLI on Node.js 20 or later, and update scripts that parse `vercel logs` / `vercel traces --json` to the v64+ output formats. | config: CI node-version >= 20 | S20 |
-| VERCEL-18 | In monorepos create one Vercel project per app with its Root Directory, link from the repo root with `vercel link --repo`, give every workspace package a unique `name` and declare internal dependencies so unaffected projects are skipped. | review | S13, S17 |
+| VERCEL-01 | Keep exactly one project config file. Prefer static `vercel.json`. Use `vercel.ts` only when values must be computed at build time. | review | S10, S12 |
+| VERCEL-02 | `vercel.json` declares `"$schema": "https://openapi.vercel.sh/vercel.json"`. `vercel.ts` exports `config` typed `VercelConfig` from `@vercel/config/v1`. | config: vercel.json "$schema" | S11, S12 |
+| VERCEL-03 | Don't use `public`, `builds`, `env`, `build.env`, `name`, `scope`, `version`, `alias`, `github.enabled` or `github.silent`. Use `functions`, Project Settings, project linking and `git.deploymentEnabled` instead. | review | S10, S11, S13 |
+| VERCEL-04 | `.gitignore` lists `.vercel` and `.env*`. Never commit `.vercel/project.json`, `.vercel/repo.json` or a file written by `vercel env pull`. | config: .gitignore entries `.vercel` and `.env*` | S9, S14, S17, S36 |
+| VERCEL-05 | CI authenticates with a project-scoped `VERCEL_TOKEN` environment variable from the CI secret store, never `--token`, and sets `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID` instead of running `vercel link`. | review | S1, S9, S34 |
+| VERCEL-06 | CI deploys run `vercel pull --yes --environment=…`, then `vercel build` (`--prod` for production), then `vercel deploy --prebuilt` (`--prod`). | ci: vercel pull, vercel build, vercel deploy --prebuilt | S5, S6, S7, S34 |
+| VERCEL-07 | When CI owns deployments, set `"git": { "deploymentEnabled": false }` so a commit isn't deployed twice. | config: vercel.json "git.deploymentEnabled": false | S13, S34 |
+| VERCEL-08 | Store passwords, API keys and tokens as type Secret (`vercel env add NAME --type secret`). Never give a secret a framework public prefix such as `NEXT_PUBLIC_`. | review | S3, S14, S15 |
+| VERCEL-09 | Production secrets use different values from Preview, Development and custom environments. | config: Vercel team policy "Separate Production Secret Values" | S15 |
+| VERCEL-10 | Cron Job and Schedule path handlers return 401 unless `Authorization` equals `Bearer ${cronSecret}`, including when `CRON_SECRET` is unset. `CRON_SECRET` is at least 16 random, header-safe characters. | test: unit test of the handler's 401 path | S22, S28 |
+| VERCEL-11 | Scheduled handlers are idempotent (deduplicate on the execution ID), guard against overlapping runs with a lock, and don't rely on retries. | review | S22, S28, S29 |
+| VERCEL-12 | A cron `path` is the final route with no redirect (match `trailingSlash`). After `vercel build --prod`, `.vercel/output/config.json` lists it. | review | S22 |
+| VERCEL-13 | Set `maxDuration` explicitly for long-running functions, in the route file or a narrow `functions` glob. Don't set `memory` in config with Fluid compute. | config: vercel.json "functions" maxDuration | S11, S23 |
+| VERCEL-14 | Keep Deployment Protection at Standard Protection or All Deployments. Self-requests use relative paths or the request's origin, never `VERCEL_URL` or `VERCEL_BRANCH_URL`. | review | S16, S19 |
+| VERCEL-15 | E2E tests against protected deployments send `x-vercel-protection-bypass` from `VERCEL_AUTOMATION_BYPASS_SECRET` (plus `x-vercel-set-bypass-cookie: true` for browsers) and fail if it's missing. Never hardcode the secret. | test: Playwright `use.extraHTTPHeaders` | S20 |
+| VERCEL-16 | Reach AWS, GCP, Azure and Vercel APIs through OIDC (`getVercelOidcToken()` from `@vercel/oidc`, Team issuer), never long-lived keys. Don't cache the token. | review | S17, S18 |
+| VERCEL-17 | Gate production with Deployment Checks: `lint` and `typecheck` scripts in `package.json`, plus required GitHub checks that report through `vercel/repository-dispatch/actions/status@v1`. | ci: Vercel Deployment Checks (Lint, Typecheck) | S25 |
+| VERCEL-18 | Run the CLI on Node.js 22 or later on x64 or arm64, pinned to the resolved major in CI. Scripts pass `--non-interactive` and use `--confirm-name`, not `--yes`, for destructive commands. | config: CI node-version 22 | S1, S4, S32, S33 |
+| VERCEL-19 | In a monorepo, create one Vercel project per app with its Root Directory and link them with `vercel link --repo`. Give every workspace package a unique `name` and declare internal dependencies. Prefer automatic skipping over an Ignored Build Step. | review | S8, S24 |
+| VERCEL-20 | Code that must tell custom environments apart branches on `VERCEL_TARGET_ENV`, not `VERCEL_ENV`. Redeploy after changing a variable. | review | S14, S16 |
 
 ## Sources
 
 | ID | Kind | Title | URL |
 |---|---|---|---|
 | S1 | official | Vercel CLI Overview | https://vercel.com/docs/cli |
-| S2 | official | Project Configuration | https://vercel.com/docs/project-configuration |
-| S3 | official | Static configuration with vercel.json | https://vercel.com/docs/project-configuration/vercel-json |
-| S4 | official | Programmatic Configuration with vercel.ts | https://vercel.com/docs/project-configuration/vercel-ts |
-| S5 | official | Environment variables | https://vercel.com/docs/environment-variables |
-| S6 | official | Config and Secret environment variables | https://vercel.com/docs/environment-variables/sensitive-environment-variables |
-| S7 | official | Managing Cron Jobs | https://vercel.com/docs/cron-jobs/manage-cron-jobs |
-| S8 | official | vercel deploy | https://vercel.com/docs/cli/deploy |
-| S9 | official | vercel build | https://vercel.com/docs/cli/build |
-| S10 | official | Deployment Protection on Vercel | https://vercel.com/docs/deployment-protection |
-| S11 | official | Protection Bypass for Automation | https://vercel.com/docs/deployment-protection/methods-to-bypass-deployment-protection/protection-bypass-automation |
-| S12 | official | Linking Projects with Vercel CLI | https://vercel.com/docs/cli/project-linking |
-| S13 | official | vercel link | https://vercel.com/docs/cli/link |
-| S14 | official | Configuring Maximum Duration for Vercel Functions | https://vercel.com/docs/functions/configuring-functions/duration |
-| S15 | official | OpenID Connect (OIDC) Federation | https://vercel.com/docs/oidc |
-| S16 | official | Git Configuration | https://vercel.com/docs/project-configuration/git-configuration |
-| S17 | official | Using Monorepos | https://vercel.com/docs/monorepos |
-| S18 | official | Deployment Checks | https://vercel.com/docs/deployment-checks |
-| S19 | official | Vercel CLI Release Notes | https://vercel.com/docs/cli/release-notes |
-| S20 | official | vercel CLI CHANGELOG.md (vercel/vercel repository) | https://raw.githubusercontent.com/vercel/vercel/refs/heads/main/packages/cli/CHANGELOG.md |
-| S21 | maintainer | How can I use GitHub Actions with Vercel? (Vercel Knowledge Base) | https://vercel.com/kb/guide/how-can-i-use-github-actions-with-vercel |
+| S2 | official | vercel dev | https://vercel.com/docs/cli/dev |
+| S3 | official | vercel env | https://vercel.com/docs/cli/env |
+| S4 | official | Vercel CLI Global Options | https://vercel.com/docs/cli/global-options |
+| S5 | official | vercel deploy | https://vercel.com/docs/cli/deploy |
+| S6 | official | vercel build | https://vercel.com/docs/cli/build |
+| S7 | official | vercel pull | https://vercel.com/docs/cli/pull |
+| S8 | official | vercel link | https://vercel.com/docs/cli/link |
+| S9 | official | Linking Projects with Vercel CLI | https://vercel.com/docs/cli/project-linking |
+| S10 | official | Project Configuration | https://vercel.com/docs/project-configuration |
+| S11 | official | Static Configuration with vercel.json | https://vercel.com/docs/project-configuration/vercel-json |
+| S12 | official | Programmatic Configuration with vercel.ts | https://vercel.com/docs/project-configuration/vercel-ts |
+| S13 | official | Git Configuration | https://vercel.com/docs/project-configuration/git-configuration |
+| S14 | official | Environment variables | https://vercel.com/docs/environment-variables |
+| S15 | official | Config and Secret environment variables | https://vercel.com/docs/environment-variables/sensitive-environment-variables |
+| S16 | official | System environment variables | https://vercel.com/docs/environment-variables/system-environment-variables |
+| S17 | official | OpenID Connect (OIDC) Federation | https://vercel.com/docs/oidc |
+| S18 | official | Access Other Clouds and APIs | https://vercel.com/docs/oidc/access-other-services |
+| S19 | official | Deployment Protection on Vercel | https://vercel.com/docs/deployment-protection |
+| S20 | official | Protection Bypass for Automation | https://vercel.com/docs/deployment-protection/methods-to-bypass-deployment-protection/protection-bypass-automation |
+| S21 | official | Vercel Cron Jobs Overview (Legacy) | https://vercel.com/docs/cron-jobs |
+| S22 | official | Managing Vercel Cron Jobs | https://vercel.com/docs/cron-jobs/manage-cron-jobs |
+| S23 | official | Configuring Maximum Duration for Vercel Functions | https://vercel.com/docs/functions/configuring-functions/duration |
+| S24 | official | Using Monorepos | https://vercel.com/docs/monorepos |
+| S25 | official | Deployment Checks | https://vercel.com/docs/deployment-checks |
+| S26 | official | Vercel Schedules Overview | https://vercel.com/docs/schedules |
+| S27 | official | Vercel Schedules Configuration Reference | https://vercel.com/docs/schedules/configuration |
+| S28 | official | Handling Runs from Vercel Schedules | https://vercel.com/docs/schedules/handle-runs |
+| S29 | official | Vercel Schedules Concepts | https://vercel.com/docs/schedules/concepts |
+| S30 | official | Testing Vercel Schedules Locally | https://vercel.com/docs/schedules/local-development |
+| S31 | official | Vercel CLI Release Notes | https://vercel.com/docs/cli/release-notes |
+| S32 | official | vercel CLI CHANGELOG.md (vercel/vercel repository) | https://raw.githubusercontent.com/vercel/vercel/refs/heads/main/packages/cli/CHANGELOG.md |
+| S33 | official | vercel package metadata (npm registry) | https://registry.npmjs.org/vercel/latest |
+| S34 | official | Deploying from an External CI/CD Pipeline | https://vercel.com/kb/guide/how-can-i-use-github-actions-with-vercel |
+| S35 | official | vercel upgrade | https://vercel.com/docs/cli/upgrade |
+| S36 | maintainer | Migrate a Python API from Railway to Vercel (Vercel Knowledge Base) | https://vercel.com/kb/guide/migrate-a-python-api-from-railway-to-vercel |
+| S37 | official | Vercel Schedules JavaScript SDK Reference | https://vercel.com/docs/schedules/sdk/javascript |
