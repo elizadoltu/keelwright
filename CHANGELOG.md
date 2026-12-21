@@ -5,6 +5,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added — stack packs for desktop apps and client-rendered UIs
+
+- **Six more shipped stack packs:** React 19, Vite 8, shadcn/ui 4, Electron 45, electron-builder and electron-updater 26, and Cloudflare R2 (Wrangler 4). They were researched as general-purpose packs with `research-pack.mjs --shipped` (2026-12-21, $15.77, all six valid). A project that picks these technologies now starts from them instead of researching them. As with every shipped pack, this doesn't make them more likely to be chosen.
+- **Facts to verify on the next refresh:** findings from the first desktop kickoff are now research notes:
+  - Electron's types and its sandboxed preload;
+  - the create-vite template's files, which aren't Vite's requirements;
+  - `shadcn init` fixing the preset;
+  - R2's development URL, object locks and bucket-scoped tokens.
+
+  The notes also say that `tsc -b`, not `tsc --noEmit`, type-checks a project whose root `tsconfig.json` only lists references. The git-hooks and Playwright packs pick that up when they are next refreshed.
+
 ## [0.6.0] — 2026-12-20
 
 ### Changed — the scaffold sets up the tools the stack chose (spec 5.5, Phase 4)
