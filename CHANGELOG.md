@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.7.0] — 2026-12-21
+
 ### Added — stack packs for desktop apps and client-rendered UIs
 
 - **Six more shipped stack packs:** React 19, Vite 8, shadcn/ui 4, Electron 45, electron-builder and electron-updater 26, and Cloudflare R2 (Wrangler 4). They were researched as general-purpose packs with `research-pack.mjs --shipped` (2026-12-21, $15.77, all six valid). A project that picks these technologies now starts from them instead of researching them. As with every shipped pack, this doesn't make them more likely to be chosen.
